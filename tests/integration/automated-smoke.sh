@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Explicit opt-in: creates real disposable Incus environments and pulls images.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+if [ "${LINTENDO_RUN_INCUS_TESTS:-0}" != 1 ]; then
+  echo 'Set LINTENDO_RUN_INCUS_TESTS=1 on an isolated Incus lab host.' >&2
+  exit 2
+fi
+command -v incus >/dev/null
+command -v wget >/dev/null
+incus list --format csv >/dev/null
+# Always isolate test state from the learner's active quest.
+export LINTENDO_STATE_DIR="$(mktemp -d)"
+cleanup() {
+  if [ -f "$LINTENDO_STATE_DIR/state" ]; then
+    if ! ./lintendo destroy; then
+      echo "Cleanup failed; recovery state at $LINTENDO_STATE_DIR" >&2
+      return
+    fi
+  fi
+  rm -rf "$LINTENDO_STATE_DIR"
+}
+trap cleanup EXIT
+quests=(
+  linux/silent-service linux/forbidden-config linux/restless-worker
+  docker/unreachable-database docker/read-only-reports
+  linux/stalled-timer networking/misdirected-proxy networking/unresolved-service
+)
+if [ "$#" -gt 0 ]; then quests=("$@"); fi
+for quest in "${quests[@]}"; do
+  printf '\n=== %s ===\n' "$quest"
+  ./lintendo play "$quest" --detach
+  instance="$(sed -n 's/^instance_name=//p' "$LINTENDO_STATE_DIR/state")"
+  [[ "$instance" =~ ^lintendo-[a-z0-9-]+$ ]]
+  if ./lintendo verify; then
+    echo "Incident unexpectedly passes verification" >&2
+    exit 1
+  fi
+  case "$quest" in
+    linux/silent-service)
+      incus exec "$instance" -- sed -i 's/127.0.0.1/0.0.0.0/' /opt/blackmesa/status-server.py
+      incus exec "$instance" -- systemctl restart blackmesa.service ;;
+    linux/forbidden-config)
+      incus exec "$instance" -- chown root:blackmesa /etc/blackmesa/telemetry.conf
+      incus exec "$instance" -- chmod 0640 /etc/blackmesa/telemetry.conf
+      incus exec "$instance" -- systemctl restart telemetry.service ;;
+    linux/restless-worker)
+      incus exec "$instance" -- sed -i 's/BLACKMESA_WORKER_MODE=crash/BLACKMESA_WORKER_MODE=process/' /etc/blackmesa/worker.env
+      incus exec "$instance" -- systemctl restart restless-worker.service ;;
+    docker/unreachable-database)
+      incus exec "$instance" -- docker network connect blackmesa-payments payments-api
+      incus exec "$instance" -- docker network disconnect blackmesa-isolated payments-api ;;
+    docker/read-only-reports)
+      incus exec "$instance" -- docker rm -f report-worker
+      incus exec "$instance" -- docker run -d --name report-worker --mount type=bind,src=/var/lib/blackmesa/reports,dst=/reports inventory-report-worker:local ;;
+    networking/unresolved-service)
+      incus exec "$instance" -- sed -i 's/^127\.0\.0\.2 inventory\.lintendo\.test$/127.0.0.1 inventory.lintendo.test/' /etc/hosts ;;
+    linux/stalled-timer)
+      incus exec "$instance" -- systemctl enable --now inventory-refresh.timer ;;
+    networking/misdirected-proxy)
+      incus exec "$instance" -- sed -i 's/127.0.0.1:8082/127.0.0.1:8081/' /etc/nginx/sites-available/inventory
+      incus exec "$instance" -- systemctl reload nginx.service ;;
+    *) echo "No known smoke-test repair for $quest" >&2; exit 2 ;;
+  esac
+  passed=0
+  for _ in {1..10}; do
+    if ./lintendo verify; then passed=1; break; fi
+    sleep 1
+  done
+  [ "$passed" = 1 ] || { echo "Verification failed after repair: $quest" >&2; exit 1; }
+  ./lintendo destroy
+  [ ! -f "$LINTENDO_STATE_DIR/state" ]
+  printf 'PASS: %s\n' "$quest"
+done

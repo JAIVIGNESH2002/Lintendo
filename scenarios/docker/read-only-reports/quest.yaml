@@ -1,0 +1,30 @@
+id: docker/read-only-reports
+name: The Read-Only Reports
+image: images:debian/13
+validation: needs-incus-test
+environment:
+  capabilities:
+    - nesting
+dependencies:
+  packages:
+    - ca-certificates
+    - docker.io
+mission: |
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+         THE READ-ONLY REPORTS
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  The reporting worker is running, but can no longer
+  write reports into its persistent storage.
+
+  MISSION
+
+  Restore report generation using the existing worker
+  image and persistent reports directory.
+
+  CONSTRAINTS
+
+  Preserve the existing report archive.
+  You may recreate the worker container but must not
+  replace the worker image or mount unrelated host paths.
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
