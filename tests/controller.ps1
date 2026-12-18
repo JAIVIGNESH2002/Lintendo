@@ -1,6 +1,7 @@
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
+$powerShell = (Get-Process -Id $PID).Path
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("lintendo-controller-test-" + [System.Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 
@@ -94,10 +95,10 @@ exit 0
 "@ | Set-Content -Encoding ASCII $mockSsh
   $oldPath = $env:PATH
   $oldSsh = $env:LINTENDO_SSH
-  $env:PATH = "$mockBin;$oldPath"
+  $env:PATH = "$mockBin$([IO.Path]::PathSeparator)$oldPath"
   $env:LINTENDO_SSH = $mockSsh
 
-  & powershell -NoProfile -ExecutionPolicy Bypass -File $controller machine add phoenix --runtime-path /home/jv/Lintendo | Out-Null
+  & $powerShell -NoProfile -ExecutionPolicy Bypass -File $controller machine add phoenix --runtime-path /home/jv/Lintendo | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "machine add failed" }
 
   $configPath = Join-Path $tmp "machines.json"
@@ -106,10 +107,10 @@ exit 0
   if ($config.machines.phoenix.host -ne "phoenix") { throw "default host was not stored" }
   if ($config.machines.phoenix.runtime_path -ne "/home/jv/Lintendo") { throw "runtime path was not stored" }
 
-  $list = & powershell -NoProfile -ExecutionPolicy Bypass -File $controller machine list
+  $list = & $powerShell -NoProfile -ExecutionPolicy Bypass -File $controller machine list
   if ($list -notmatch "phoenix") { throw "machine list did not include phoenix" }
 
-  $check = & powershell -NoProfile -ExecutionPolicy Bypass -File $controller machine check phoenix
+  $check = & $powerShell -NoProfile -ExecutionPolicy Bypass -File $controller machine check phoenix
   if ($LASTEXITCODE -ne 0) { throw "machine check failed with mocked ssh" }
   $checkText = $check -join "`n"
   if ($checkText -notmatch "connection works") { throw "machine check did not report SSH success" }
@@ -120,7 +121,7 @@ exit 0
     } else {
       Remove-Item Env:LINTENDO_MOCK_SSH_MODE -ErrorAction SilentlyContinue
     }
-    $output = & powershell -NoProfile -ExecutionPolicy Bypass -File $controller machine doctor phoenix 2>&1
+    $output = & $powerShell -NoProfile -ExecutionPolicy Bypass -File $controller machine doctor phoenix 2>&1
     return @{ code = $LASTEXITCODE; text = ($output -join "`n") }
   }
 
@@ -158,19 +159,58 @@ exit 0
   Remove-Item Env:LINTENDO_MOCK_SSH_MODE -ErrorAction SilentlyContinue
 
   Set-Content -Encoding ASCII $sshLog ""
-  & powershell -NoProfile -ExecutionPolicy Bypass -File $controller play linux/silent-service --verbose --machine phoenix | Out-Null
+  & $powerShell -NoProfile -ExecutionPolicy Bypass -File $controller play linux/silent-service --verbose --machine phoenix | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "remote play forwarding failed with mocked ssh" }
   $sshText = Get-Content -Raw $sshLog
   if ($sshText -notmatch "--verbose") { throw "remote play did not forward --verbose" }
   if ($sshText -notmatch "linux/silent-service") { throw "remote play did not forward quest id" }
-  & powershell -NoProfile -ExecutionPolicy Bypass -File $controller machine remove phoenix | Out-Null
+  # Explicit host prep plan (no PTY) and application (PTY; SSH mocked).
+  Set-Content -Encoding ASCII $sshLog ""
+  & $powerShell -NoProfile -ExecutionPolicy Bypass -File $controller machine prepare phoenix | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "prepare plan forwarding failed" }
+  $sshText = Get-Content -Raw $sshLog
+  if ($sshText -notmatch "'prepare'" -or $sshText -match "(?:^|\s)-t(?:\s|$)|--apply") { throw "prepare plan must not request apply or a PTY" }
+
+  Set-Content -Encoding ASCII $sshLog ""
+  & $powerShell -NoProfile -ExecutionPolicy Bypass -File $controller machine prepare phoenix --apply | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "prepare apply forwarding failed" }
+  $sshText = Get-Content -Raw $sshLog
+  if ($sshText -notmatch "--apply" -or $sshText -notmatch "(?:^|\s)-t(?:\s|$)") { throw "prepare apply must forward apply and allocate a PTY" }
+
+  Set-Content -Encoding ASCII $sshLog ""
+  & $powerShell -NoProfile -ExecutionPolicy Bypass -File $controller play linux/silent-service --detach --machine phoenix | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "detached play forwarding failed" }
+  $sshText = Get-Content -Raw $sshLog
+  if ($sshText -notmatch "--detach" -or $sshText -match "(?:^|\s)-t(?:\s|$)") { throw "detached play should not allocate a PTY" }
+  & $powerShell -NoProfile -ExecutionPolicy Bypass -File $controller resume --machine phoenix | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "resume forwarding failed" }
+
+  foreach ($badArgs in @(
+    ,@("machine", "add", "bad", "--port", "65536")
+    ,@("machine", "add", "bad", "--host", "-bad")
+    ,@("machine", "add", "bad", "--host")
+    ,@("machine", "add", "bad", "--typo", "foo")
+    ,@("play", "linux/silent-service", "--machine")
+  )) {
+    $previousPreference = $ErrorActionPreference
+    try {
+      $ErrorActionPreference = "Continue"
+      $ignored = & $powerShell -NoProfile -ExecutionPolicy Bypass -File $controller @badArgs 2>&1
+      $badExit = $LASTEXITCODE
+    } finally {
+      $ErrorActionPreference = $previousPreference
+    }
+    if ($badExit -eq 0) { throw "invalid arguments accepted: $badArgs" }
+  }
+
+  & $powerShell -NoProfile -ExecutionPolicy Bypass -File $controller machine remove phoenix | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "machine remove failed" }
   $config = Get-Content -Raw $configPath | ConvertFrom-Json
   if ($config.machines.PSObject.Properties.Name -contains "phoenix") { throw "machine was not removed" }
 
   $controllerText = Get-Content -Raw $controller
   if ($controllerText -notmatch "Ssh-Executable") { throw "controller does not route through OpenSSH helper" }
-  if ($controllerText -match "return \$LASTEXITCODE") { throw "Invoke-Ssh must stream output rather than returning it" }
+  if ($controllerText -match 'return \$LASTEXITCODE') { throw "Invoke-Ssh must stream output rather than returning it" }
   if ($controllerText -notmatch '-t') { throw "controller does not allocate a PTY for play" }
   if ($controllerText -match "sshpass|StrictHostKeyChecking=no|docker.sock") { throw "unsafe SSH/controller pattern found" }
 

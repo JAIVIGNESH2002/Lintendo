@@ -27,5 +27,18 @@ Host scripts also receive the instance name and IP as positional arguments:
 host/verify.sh "$LINTENDO_INSTANCE_NAME" "$LINTENDO_INSTANCE_IP"
 ```
 
-Scripts must not read Lintendo's internal state file.
+Scripts must not read Lintendo's internal state file. Scenario files are trusted
+local code; host scripts run under the invoking user. Assets and service names
+belong to scenarios, not the runtime.
+
+State is written atomically before instance launch (phase `preparing`), then
+updated to `ready` after incident verification. Interrupted initialization
+remains distinguishable from ready quests. An unsuccessful deletion retains
+state. Mutating operations use a nonblocking `flock` lock per state directory;
+status is read-only. `play --detach` skips the interactive shell, and
+`resume` opens an existing ready environment. Keep using the same Incus
+remote and project for the complete lifecycle.
+
+For development instructions see [scenario authoring](../docs/SCENARIO-AUTHORING.md)
+and the [validation ledger](../docs/VALIDATION.md).
 

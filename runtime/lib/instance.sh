@@ -9,7 +9,8 @@ lintendo_instance_name() {
   local slug short
   slug="${scenario_id##*/}"
   slug="$(printf '%s' "$slug" | tr -cs 'a-zA-Z0-9-' '-' | tr 'A-Z' 'a-z' | sed 's/^-//; s/-$//')"
-  short="$(date +%s)-$$"
+  slug="${slug:0:28}"
+  short="$(date +%s)-$$-$RANDOM"
   printf 'lintendo-%s-%s\n' "$slug" "$short"
 }
 
@@ -79,6 +80,10 @@ lintendo_wait_instance_ip() {
   local interval="${LINTENDO_IP_POLL_INTERVAL_SECONDS:-2}"
   local elapsed=0
   local ip
+  [[ "$timeout" =~ ^[1-9][0-9]*$ && "$interval" =~ ^[1-9][0-9]*$ ]] || {
+    printf 'IPv4 timeout and poll interval must be positive integers\n' >&2
+    return 1
+  }
 
   while [ "$elapsed" -lt "$timeout" ]; do
     ip="$(lintendo_instance_ip "$name" || true)"
@@ -104,7 +109,7 @@ lintendo_install_packages() {
   local pkg
   for pkg in "$@"; do
     case "$pkg" in
-      ''|*[!a-zA-Z0-9+_.:-]*)
+      ''|-*|*[!a-zA-Z0-9+_.:-]*)
         lintendo_die "unsafe package name in scenario manifest: $pkg"
         ;;
     esac
@@ -117,10 +122,10 @@ lintendo_push_assets() {
   local name="$1"
   local assets_dir="$2"
   local asset
-  incus exec "$name" -- mkdir -p /opt/blackmesa
+  incus exec "$name" -- mkdir -p /opt/blackmesa || return
   for asset in "$assets_dir"/*; do
     [ -f "$asset" ] || continue
-    incus file push "$asset" "$name/opt/blackmesa/$(basename "$asset")" >/dev/null
+    incus file push "$asset" "$name/opt/blackmesa/$(basename "$asset")" >/dev/null || return
   done
 }
 
@@ -136,7 +141,10 @@ lintendo_exec_guest_script() {
 
 lintendo_destroy_instance() {
   local name="$1"
-  if incus info "$name" >/dev/null 2>&1; then
-    incus delete --force "$name" >/dev/null
+  local names
+  # A failed connection is not evidence that the instance is gone.
+  names="$(incus list "$name" --format csv -c n)" || return
+  if grep -Fxq -- "$name" <<< "$names"; then
+    incus delete --force "$name" >/dev/null || return
   fi
 }

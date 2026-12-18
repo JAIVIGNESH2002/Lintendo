@@ -51,8 +51,8 @@ lintendo_run_play_stage() {
   shift 3
 
   local raw_log safe_log status
-  raw_log="$(mktemp)"
-  safe_log="$(mktemp)"
+  raw_log="$(mktemp)" || return
+  safe_log="$(mktemp)" || { rm -f "$raw_log"; return 1; }
 
   if [ -t 1 ]; then
     LINTENDO_VERBOSE_LOG="$safe_log" "$@" >"$raw_log" 2>&1 &
@@ -89,39 +89,38 @@ lintendo_run_play_stage() {
 }
 
 lintendo_play_create_environment() {
-  lintendo_create_instance "$LINTENDO_PLAY_IMAGE" "$LINTENDO_PLAY_INSTANCE" "${LINTENDO_PLAY_CAPABILITIES[@]}"
-  lintendo_write_state "$LINTENDO_PLAY_SCENARIO_ID" "$LINTENDO_PLAY_SCENARIO_DIR" "$LINTENDO_PLAY_INSTANCE" "$LINTENDO_PLAY_STARTED_AT"
+  lintendo_create_instance "$LINTENDO_PLAY_IMAGE" "$LINTENDO_PLAY_INSTANCE" "${LINTENDO_PLAY_CAPABILITIES[@]}" || return
   lintendo_verbose_step "Instance created"
 
-  lintendo_wait_ready "$LINTENDO_PLAY_INSTANCE"
+  lintendo_wait_ready "$LINTENDO_PLAY_INSTANCE" || return
   lintendo_verbose_step "Instance ready"
 
   local ip
-  ip="$(lintendo_wait_instance_ip "$LINTENDO_PLAY_INSTANCE")"
-  printf '%s\n' "$ip" > "$LINTENDO_PLAY_IP_FILE"
+  ip="$(lintendo_wait_instance_ip "$LINTENDO_PLAY_INSTANCE")" || return
+  printf '%s\n' "$ip" > "$LINTENDO_PLAY_IP_FILE" || return
   lintendo_verbose_step "Network ready"
 }
 
 lintendo_play_prepare_quest() {
-  lintendo_install_packages "$LINTENDO_PLAY_INSTANCE" "${LINTENDO_PLAY_PACKAGES[@]}"
+  lintendo_install_packages "$LINTENDO_PLAY_INSTANCE" "${LINTENDO_PLAY_PACKAGES[@]}" || return
   lintendo_verbose_step "Dependencies installed"
 
-  lintendo_push_assets "$LINTENDO_PLAY_INSTANCE" "$LINTENDO_PLAY_SCENARIO_DIR/assets"
+  lintendo_push_assets "$LINTENDO_PLAY_INSTANCE" "$LINTENDO_PLAY_SCENARIO_DIR/assets" || return
   lintendo_verbose_step "Scenario assets transferred"
 
-  lintendo_exec_guest_script "$LINTENDO_PLAY_INSTANCE" "$LINTENDO_PLAY_SCENARIO_DIR/guest/setup.sh" "$LINTENDO_PLAY_INSTANCE_IP"
+  lintendo_exec_guest_script "$LINTENDO_PLAY_INSTANCE" "$LINTENDO_PLAY_SCENARIO_DIR/guest/setup.sh" "$LINTENDO_PLAY_INSTANCE_IP" || return
   lintendo_verbose_step "Scenario configured"
 }
 
 lintendo_play_verify_scenario() {
-  lintendo_exec_guest_script "$LINTENDO_PLAY_INSTANCE" "$LINTENDO_PLAY_SCENARIO_DIR/guest/baseline.sh" "$LINTENDO_PLAY_INSTANCE_IP"
-  lintendo_run_host_script "$LINTENDO_PLAY_SCENARIO_DIR/host/baseline.sh" "$LINTENDO_PLAY_INSTANCE" "$LINTENDO_PLAY_INSTANCE_IP" "$LINTENDO_PLAY_SCENARIO_DIR"
+  lintendo_exec_guest_script "$LINTENDO_PLAY_INSTANCE" "$LINTENDO_PLAY_SCENARIO_DIR/guest/baseline.sh" "$LINTENDO_PLAY_INSTANCE_IP" || return
+  lintendo_run_host_script "$LINTENDO_PLAY_SCENARIO_DIR/host/baseline.sh" "$LINTENDO_PLAY_INSTANCE" "$LINTENDO_PLAY_INSTANCE_IP" "$LINTENDO_PLAY_SCENARIO_DIR" || return
   lintendo_verbose_step "Baseline verified"
 
-  lintendo_exec_guest_script "$LINTENDO_PLAY_INSTANCE" "$LINTENDO_PLAY_SCENARIO_DIR/guest/inject.sh" "$LINTENDO_PLAY_INSTANCE_IP"
+  lintendo_exec_guest_script "$LINTENDO_PLAY_INSTANCE" "$LINTENDO_PLAY_SCENARIO_DIR/guest/inject.sh" "$LINTENDO_PLAY_INSTANCE_IP" || return
   lintendo_verbose_step "Incident initialized"
 
-  lintendo_run_host_script "$LINTENDO_PLAY_SCENARIO_DIR/host/incident-check.sh" "$LINTENDO_PLAY_INSTANCE" "$LINTENDO_PLAY_INSTANCE_IP" "$LINTENDO_PLAY_SCENARIO_DIR"
+  lintendo_run_host_script "$LINTENDO_PLAY_SCENARIO_DIR/host/incident-check.sh" "$LINTENDO_PLAY_INSTANCE" "$LINTENDO_PLAY_INSTANCE_IP" "$LINTENDO_PLAY_SCENARIO_DIR" || return
   lintendo_verbose_step "Incident verified"
 }
 
@@ -148,8 +147,11 @@ lintendo_cleanup_after_init_failure() {
   fi
 
   if lintendo_prompt_yes_no "Destroy failed environment? [Y/n]" "yes"; then
-    lintendo_destroy_instance "$instance" || true
-    lintendo_clear_state
+    if lintendo_destroy_instance "$instance"; then
+      lintendo_clear_state
+    else
+      printf 'Could not destroy failed environment; state retained. Retry destroy.\n' >&2
+    fi
   else
     printf 'Preserved failed instance: %s\n' "$instance" >&2
   fi
@@ -158,6 +160,7 @@ lintendo_cleanup_after_init_failure() {
 lintendo_play() {
   local requested_id="$1"
   local verbose="${2:-0}"
+  local detach="${3:-0}"
   local scenario_dir manifest manifest_id image instance ip started_at title ip_file start_seconds elapsed
   local -a packages
   local -a capabilities
@@ -181,7 +184,14 @@ lintendo_play() {
 
   instance="$(lintendo_instance_name "$requested_id")"
   started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  ip_file="$(mktemp)"
+  # Persist the intended instance before launch, including partial launch failures.
+  local existing
+  existing="$(incus list "$instance" --format csv -c n)" || lintendo_die "could not check Incus instance name"
+  if grep -Fxq -- "$instance" <<< "$existing"; then
+    lintendo_die "instance name collision; retry play"
+  fi
+  lintendo_write_state "$requested_id" "$instance" "$started_at" preparing || lintendo_die "could not save quest state"
+  ip_file="$(mktemp)" || lintendo_die "could not allocate IP file"
   start_seconds="$SECONDS"
 
   LINTENDO_PLAY_VERBOSE="$verbose"
@@ -191,6 +201,7 @@ lintendo_play() {
   LINTENDO_PLAY_INSTANCE="$instance"
   LINTENDO_PLAY_STARTED_AT="$started_at"
   LINTENDO_PLAY_IP_FILE="$ip_file"
+  trap 'rm -f "$LINTENDO_PLAY_IP_FILE"' EXIT
   LINTENDO_PLAY_PACKAGES=("${packages[@]}")
   LINTENDO_PLAY_CAPABILITIES=("${capabilities[@]}")
 
@@ -231,6 +242,7 @@ lintendo_play() {
   fi
 
   rm -f "$ip_file"
+  lintendo_write_state "$requested_id" "$instance" "$started_at" ready || lintendo_die "could not save ready state"
   elapsed=$((SECONDS - start_seconds))
 
   lintendo_print_step ""
@@ -238,8 +250,20 @@ lintendo_play() {
   lintendo_print_step ""
   lintendo_yaml_block "$manifest" mission
   lintendo_print_step ""
+  if [ "$detach" = 1 ]; then
+    printf 'Quest ready. Use resume to enter the learner shell.\n'
+    return 0
+  fi
+  lintendo_enter_quest "$instance"
+}
+
+lintendo_enter_quest() {
+  local instance="$1"
   lintendo_print_step "Entering learner shell. Exit the shell to return to Lintendo."
-  incus exec "$instance" -- bash
+  if ! incus exec "$instance" -- bash; then
+    printf 'Learner shell exited unsuccessfully; quest retained. Use resume or verify.\n' >&2
+    return 1
+  fi
 
   if lintendo_prompt_yes_no "Verify solution? [Y/n]" "yes"; then
     if lintendo_verify; then
@@ -250,8 +274,16 @@ lintendo_play() {
   fi
 }
 
+lintendo_resume() {
+  lintendo_require_ready_state
+  lintendo_require_incus
+  lintendo_validate_scenario "$scenario_path"
+  lintendo_yaml_block "$scenario_path/quest.yaml" mission
+  lintendo_enter_quest "$instance_name"
+}
+
 lintendo_verify() {
-  lintendo_require_active_state
+  lintendo_require_ready_state
   lintendo_validate_scenario "$scenario_path"
   lintendo_require_incus
 
@@ -272,15 +304,18 @@ lintendo_status() {
   printf 'Instance: %s\n' "$instance_name"
   printf 'Scenario path: %s\n' "$scenario_path"
   printf 'Started: %s\n' "$started_at"
+  printf 'Phase: %s\n' "$phase"
   if command -v incus >/dev/null 2>&1 && incus info "$instance_name" >/dev/null 2>&1; then
     incus list "$instance_name"
+  else
+    printf 'Instance status unavailable; check Incus access or whether the instance still exists.\n'
   fi
 }
 
 lintendo_destroy() {
   lintendo_require_active_state
   lintendo_require_incus
-  lintendo_destroy_instance "$instance_name"
+  lintendo_destroy_instance "$instance_name" || lintendo_die "could not destroy instance; state retained"
   lintendo_clear_state
   printf 'Destroyed environment: %s\n' "$instance_name"
 }
