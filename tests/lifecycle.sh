@@ -126,6 +126,11 @@ mv "$tmpdir/expected-owner" "$MOCK_DIR/owner"
 ./lintendo verify | grep 'INCIDENT RESOLVED'
 printf 'n\n' | ./lintendo resume >/dev/null
 [ -f "$LINTENDO_STATE_DIR/state" ]
+# A closed input stream never authorizes verification or destruction.
+./lintendo resume </dev/null >/dev/null
+[ -f "$LINTENDO_STATE_DIR/state" ]
+printf 'y\n' | ./lintendo resume >/dev/null
+[ -f "$LINTENDO_STATE_DIR/state" ]
 # Check state is retained when deletion/access fails.
 export MODE=offline
 expect_failure ./lintendo destroy
@@ -148,6 +153,13 @@ expect_failure ./lintendo destroy
 [ -f "$MOCK_DIR/instance" ]
 # Remove only the disposable mock files before the next test.
 rm "$LINTENDO_STATE_DIR/state" "$MOCK_DIR/instance" "$MOCK_DIR/owner"
+# Interactive initialization failure with no answer retains the environment.
+export MODE=apt-fail
+expect_failure ./lintendo play "$quest" </dev/null
+grep -q '^phase=preparing$' "$LINTENDO_STATE_DIR/state"
+[ -f "$MOCK_DIR/instance" ]
+export MODE=healthy
+./lintendo destroy
 # Interrupted initialization can be recovered, not resumed as a valid quest.
 export MODE=apt-fail LINTENDO_PRESERVE_ON_FAILURE=1
 expect_failure ./lintendo play "$quest" --detach

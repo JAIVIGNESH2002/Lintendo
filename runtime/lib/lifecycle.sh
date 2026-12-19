@@ -129,7 +129,8 @@ lintendo_prompt_yes_no() {
   local prompt="$1"
   local default_yes="${2:-yes}"
   local answer
-  read -r -p "$prompt " answer || answer=""
+  # An explicit Enter accepts the default; EOF (including lost SSH) does not.
+  read -r -p "$prompt " answer || return 1
   case "$answer" in
     y|Y|yes|YES) return 0 ;;
     n|N|no|NO) return 1 ;;
@@ -141,13 +142,13 @@ lintendo_prompt_yes_no() {
 }
 
 lintendo_cleanup_after_init_failure() {
-  local instance="$1" session="$2"
+  local instance="$1" session="$2" detach="$3"
   if [ "${LINTENDO_PRESERVE_ON_FAILURE:-}" = "1" ]; then
     printf 'Preserving failed instance for debugging: %s\n' "$instance" >&2
     return
   fi
 
-  if lintendo_prompt_yes_no "Destroy failed environment? [Y/n]" "yes"; then
+  if [ "$detach" = 1 ] || lintendo_prompt_yes_no "Destroy failed environment? [Y/n]" "yes"; then
     if lintendo_destroy_instance "$instance" "$session"; then
       lintendo_clear_state
     else
@@ -219,7 +220,7 @@ lintendo_play() {
     "Environment created" \
     "Lintendo could not create a usable quest environment." \
     lintendo_play_create_environment; then
-    lintendo_cleanup_after_init_failure "$instance" "$session"
+    lintendo_cleanup_after_init_failure "$instance" "$session" "$detach"
     rm -f "$ip_file"
     return 1
   fi
@@ -232,7 +233,7 @@ lintendo_play() {
     "Quest prepared" \
     "Lintendo could not prepare the quest environment." \
     lintendo_play_prepare_quest; then
-    lintendo_cleanup_after_init_failure "$instance" "$session"
+    lintendo_cleanup_after_init_failure "$instance" "$session" "$detach"
     rm -f "$ip_file"
     return 1
   fi
@@ -242,7 +243,7 @@ lintendo_play() {
     "Scenario verified" \
     "Lintendo could not establish the quest's starting state." \
     lintendo_play_verify_scenario; then
-    lintendo_cleanup_after_init_failure "$instance" "$session"
+    lintendo_cleanup_after_init_failure "$instance" "$session" "$detach"
     rm -f "$ip_file"
     return 1
   fi

@@ -80,4 +80,13 @@ if [ -t 1 ]; then
   exit 1
 fi
 
+# EOF is not consent to verify or destroy, even with a yes default.
+if lintendo_prompt_yes_no "Destroy?" yes </dev/null; then
+  echo 'EOF was incorrectly treated as consent' >&2
+  exit 1
+fi
+printf '\n' | lintendo_prompt_yes_no "Destroy?" yes
+printf 'yes\n' | lintendo_prompt_yes_no "Destroy?" no
+if printf 'n\n' | lintendo_prompt_yes_no "Destroy?" yes; then exit 1; fi
+
 printf 'Play output tests passed.\n'

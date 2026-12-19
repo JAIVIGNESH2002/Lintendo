@@ -64,3 +64,23 @@ jobs:
           # Kernel audit messages are needed to distinguish nested AppArmor
           # denials from guest filesystem permissions. Do not change policy.
           sudo journalctl -k --no-pager | grep -E 'apparmor="DENIED"|audit:.*denied' | tail -n 60 || true
+  ssh-lifecycle:
+    if: github.repository == 'JAIVIGNESH2002/Lintendo'
+    name: Incus / OpenSSH disconnect recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare disposable runner
+        run: tests/ci/prepare-incus-runner.sh
+      - name: Real SSH lifecycle and interrupted preparation
+        env:
+          LINTENDO_RUN_INCUS_TESTS: '1'
+        run: tests/ci/ssh-lifecycle.sh
+      - name: Runner diagnostics
+        if: failure()
+        run: |
+          sudo incus list || true
+          sudo journalctl -u incus.service -n 80 --no-pager || true
