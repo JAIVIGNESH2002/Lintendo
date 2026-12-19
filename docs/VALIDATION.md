@@ -3,9 +3,12 @@
 Baseline: master at `4eb1777` (machine readiness doctor).
 This is still a V0 prototype with eight candidate quests; the branch is not a production-ready release.
 
-Local checks: all seven Bash suites and both PowerShell suites passed using
-PowerShell 7.5.4 on Linux. No real Incus, Windows OpenSSH, or fresh host
-provisioning was exercised.
+Local checks: eight Bash suites pass, including smoke-test state isolation.
+Both PowerShell suites passed using PowerShell 7.5.4 on Linux and through
+GitHub Actions on Windows. Real Incus integration now runs each quest in a
+separate Ubuntu 24.04 GitHub-hosted VM with Incus 6.0 and a Debian 13 guest.
+This is not a substitute for provisioning a Debian 13 host or a real Windows
+OpenSSH/controller session.
 
 | Area | Evidence / required follow-up |
 | --- | --- |
@@ -13,12 +16,42 @@ provisioning was exercised.
 | Quest catalogue / manifest validation | `tests/catalog.sh`, Bash syntax and Python compilation. |
 | Host preparation | Mocked plan/apply, preservation of existing configuration, unsupported OS; **NEEDS-HOST-TEST** on a throwaway Debian 13 VM, never on PHOENIX first. |
 | Controller argument validation, remote forwarding, explicit preparation | Mocked SSH tests; **NEEDS-WINDOWS-TEST** on Windows PowerShell + actual SSH connection. |
-| Original four quests | **NEEDS-INCUS-TEST** regression following runtime changes; previously developed quests remain in catalogue. |
-| Stalled Timer | **NEEDS-INCUS-TEST**; visible manifest marker. Verify two new refreshes and reboot persistence. |
-| Misdirected Proxy | **NEEDS-INCUS-TEST**; visible manifest marker. Verify specific HTTP 502, repair through port 80 and loopback-only backend. |
-| Read-Only Reports | **NEEDS-INCUS-TEST**; visible manifest marker. Verify read-only bind mount incident, original image and data preservation, successful fresh report. |
-| Unresolved Service | **NEEDS-INCUS-TEST**; visible manifest marker. Verify name lookup, healthy direct dependency, HTTP 503 before repair and healthy response after. |
-| CI | Workflow added; Windows and Linux checks; **NEEDS-CI-RUN** after publishing. |
+| Original four quests | Silent Service, Forbidden Config and Restless Worker passed the real lifecycle. Unreachable Database failed during PostgreSQL startup; **NEEDS-INCUS-TEST** follow-up. |
+| Stalled Timer | Real lifecycle and actual guest restart passed, including two fresh refreshes after restart; interactive play remains gated. |
+| Misdirected Proxy | Real lifecycle passed (baseline, injected HTTP 502, repair, fresh verification, cleanup); interactive play remains gated. |
+| Read-Only Reports | Real lifecycle passed (nested Docker, reproduced read-only incident, successful fresh report, archive retained, cleanup); interactive play remains gated. |
+| Unresolved Service | Real lifecycle passed (name lookup, direct dependency, injected HTTP 503, repair, fresh verification, cleanup); interactive play remains gated. |
+| CI | Linux and Windows checks passed; automated disposable Incus matrix 7/8 at `70de6a8` and `cdbaf8e`. |
+| Interactive smoke scripts | Explicit opt-in, independent temporary state, failed cleanup retains recovery state. Mock regression suite `tests/smoke-safety.sh`; **NEEDS-WINDOWS-TEST** for interactive use. |
+
+## Recorded CI evidence
+
+- [First Incus matrix](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449322969):
+  runner preparation exposed unsupported CSV column flags in Incus 6.0. Fixed
+  in the runner, Linux preparation and Windows doctor.
+- [Second Incus matrix](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449571806):
+  seven quests completed full lifecycle, one failed during PostgreSQL startup.
+  The smoke harness independently checks failed verification before repair,
+  successful verification afterward and absence of the destroyed instance.
+- [Third Incus matrix](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449910155):
+  seven quests passed again, including timer persistence after guest restart.
+  Unreachable Database failed at initialization: PostgreSQL could not create
+  its Unix-domain socket in `/run/postgresql` (permission denied). Container
+  logs are captured before cleanup; the failure is a test gate, not an
+  accepted incident. This resembles a [reported nested AppArmor issue](https://github.com/docker-library/postgres/discussions/1375),
+  but the hosted runner's kernel denial has not yet been confirmed.
+  Next: inspect kernel audit records, reproduce on the target Debian 13 host
+  and explore a supported upstream fix. Do not use privileged nested Docker,
+  unconfined AppArmor profiles or disable host confinement to pass this test.
+- [Linux and Windows CI](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449571748):
+  all jobs passed on `70de6a8` and [again on `cdbaf8e`](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449910162).
+
+The database quest has been explicitly marked `needs-incus-test` alongside
+the four new candidates.
+
+The integration jobs are limited to the review branch (or manual dispatch),
+only run on disposable GitHub-hosted Ubuntu VMs, and do not access PHOENIX or
+Akamai Lab. Do not run the runner-preparation script on a personal host.
 
 ## First real lab session
 
@@ -34,9 +67,12 @@ provisioning was exercised.
    resume, verify after fixing, then destroy. Exercise SSH disconnection during
    preparation, ensure `status` reports phase, and retry cleanup.
 5. Confirm original application constraints and each new quest's incident,
-   baseline and verification; test reboot persistence for the timer.
+   baseline and verification on the target host. The timer restart passed
+   in hosted CI; repeat on the target host. Investigate the database socket
+   failure without weakening isolation.
 6. Remove each new scenario's validation marker only after recording actual
-   Incus results.
+   Incus results and completing the remaining interactive play checks. Until then
+   the marker indicates the scenario is still a candidate, even if CI passed.
 
 The preparation command explicitly requires Debian 13 x86_64 and an existing
 checkout. It installs missing dependencies and adds the current user to

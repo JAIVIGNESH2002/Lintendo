@@ -19,6 +19,7 @@ for manifest in scenarios/*/*/quest.yaml; do
   ((count+=1))
 done
 [ "$count" -ge 8 ]
+grep -Fq 'The Unreachable Database [needs-incus-test]' <<< "$catalog"
 grep -Fq 'The Stalled Timer [needs-incus-test]' <<< "$catalog"
 grep -Fq 'The Misdirected Proxy [needs-incus-test]' <<< "$catalog"
 grep -Fq 'The Read-Only Reports [needs-incus-test]' <<< "$catalog"

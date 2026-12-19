@@ -56,3 +56,6 @@ jobs:
           sudo incus list || true
           sudo incus network list || true
           sudo journalctl -u incus.service -n 80 --no-pager || true
+          # Kernel audit messages are needed to distinguish nested AppArmor
+          # denials from guest filesystem permissions. Do not change policy.
+          sudo journalctl -k --no-pager | grep -E 'apparmor="DENIED"|audit:.*denied' | tail -n 60 || true
