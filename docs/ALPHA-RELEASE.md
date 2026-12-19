@@ -19,10 +19,13 @@ Do not tag or publish a release before maintainer review.
 
 ## Blocking release gates
 
-- [ ] All nine Bash checks and both PowerShell checks pass at the candidate
-  commit; review the GitHub Actions results.
-- [ ] All eight automated Incus quest lifecycles pass; verify failure before
-  repair, successful fresh operation after repair and cleanup.
+- [x] All nine Bash checks and both PowerShell checks passed at runtime
+  candidate `5238456` ([Actions](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50451422953)).
+  Recheck for later runtime changes.
+- [x] All eight automated Incus quest lifecycles passed at `5238456`
+  ([Actions](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50451422960)):
+  failure before repair, successful fresh operation after repair and cleanup.
+  The PostgreSQL process was verified confined in enforce mode in CI.
 - [ ] Test the real `prepare` plan and opt-in application on a fresh disposable
   Debian 13 x86_64 machine. Verify a second execution does not overwrite
   existing daemon configuration.

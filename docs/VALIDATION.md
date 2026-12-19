@@ -1,7 +1,9 @@
 # Weekend handoff — validation ledger
 
 Baseline: master at `4eb1777` (machine readiness doctor).
-This is still a V0 prototype with eight candidate quests; the branch is not a production-ready release.
+This is still a V0 prototype, not a production-ready release. **All eight
+quests passed real automated Incus integration at `5238456`.** The target
+Debian 13 host and actual Windows SSH/interactive gates remain open.
 
 Local checks: nine Bash suites pass, including smoke-test state isolation.
 Both PowerShell suites passed using PowerShell 7.5.4 on Linux and through
@@ -13,17 +15,17 @@ OpenSSH/controller session.
 | Area | Evidence / required follow-up |
 | --- | --- |
 | Lifecycle fail-fast, atomic state, failed cleanup, lock, detach and resume | Bash failure-injection/mocked tests in `tests/lifecycle.sh`; **NEEDS-INCUS-TEST** for real interruption, PTY and daemon failure. |
-| Instance ownership / fixed project | Mocked stale token, project override, launch collision, access failure and legacy state. Real non-default-project lifecycle passed, including wrong-token refusal and caller-project override. Default project lookup required an Incus 6.0 compatibility fix; retest pending. |
+| Instance ownership / fixed project | Mocked stale token, project override, launch collision, access failure and legacy state. Real non-default-project lifecycle passed, including wrong-token refusal and caller-project override. Default project lookup was fixed for Incus 6.0 and passed on all other matrix jobs. |
 | Quest catalogue / manifest validation | `tests/catalog.sh`, Bash syntax and Python compilation. |
 | Host preparation | Mocked plan/apply, preservation of existing configuration, unsupported OS; **NEEDS-HOST-TEST** on a throwaway Debian 13 VM, never on PHOENIX first. |
 | Controller argument validation, remote forwarding, explicit preparation | Mocked SSH tests; **NEEDS-WINDOWS-TEST** on Windows PowerShell + actual SSH connection. |
-| Original four quests | Silent Service, Forbidden Config and Restless Worker passed the real lifecycle. Unreachable Database failed during PostgreSQL startup; **NEEDS-INCUS-TEST** follow-up. |
-| Scenario preservation constraints | Mocked replacement database, altered code, lost historical record, changed worker image, archive loss and lost confinement rejected; **NEEDS-INCUS-TEST** with the new verification. |
+| Original four quests | All four passed real lifecycle on the final test matrix. Unreachable Database verified a fresh database-backed operation and retained its AppArmor confinement, original database, application and payment record; target-host/interactive tests remain. |
+| Scenario preservation constraints | Mocked replacement database, altered code, lost historical record, changed worker image, archive loss and lost confinement rejected. Real solution verification passed for both Docker quests with the stronger checks. Deliberate destructive constraint violations tested only by mocks. |
 | Stalled Timer | Real lifecycle and actual guest restart passed, including two fresh refreshes after restart; interactive play remains gated. |
 | Misdirected Proxy | Real lifecycle passed (baseline, injected HTTP 502, repair, fresh verification, cleanup); interactive play remains gated. |
-| Read-Only Reports | Real lifecycle passed (nested Docker, reproduced read-only incident, fresh report, archive retained, cleanup); original-image-ID check strengthened; retest and interactive play remain gated. |
+| Read-Only Reports | Real lifecycle passed (nested Docker, reproduced read-only incident, fresh report, archive retained, cleanup); original-image-ID check passed on the final matrix; interactive play remains gated. |
 | Unresolved Service | Real lifecycle passed (name lookup, direct dependency, injected HTTP 503, repair, fresh verification, cleanup); interactive play remains gated. |
-| CI | Linux and Windows checks passed; automated disposable Incus matrix 7/8 at `70de6a8` and `cdbaf8e`. |
+| CI | Linux and Windows checks passed; automated disposable Incus matrix **8/8** at `5238456`. |
 | Interactive smoke scripts | Explicit opt-in, independent temporary state, failed cleanup retains recovery state. Mock regression suite `tests/smoke-safety.sh`; **NEEDS-WINDOWS-TEST** for interactive use. |
 
 ## Recorded CI evidence
@@ -53,19 +55,32 @@ OpenSSH/controller session.
   Moby uses `abi/3.0` when available. The new scenario-specific PostgreSQL
   profile is derived from Docker 26.1.5 default policy (same deny rules,
   explicitly named and ABI-pinned). It is loaded solely inside the quest
-  guest and verified in enforce mode. This is a compatibility candidate
-  pending a successful full run. Do not use privileged nested Docker,
+  guest and verified in enforce mode (successful final matrix below). Do not use privileged nested Docker,
   unconfined AppArmor profiles or disable host confinement to pass this test.
 - [Ownership and constraints matrix](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50451220251):
   the Silent Service job created a separate Incus project, rejected a bogus
   ownership token, verified with a changed caller project and destroyed only
   its tracked guest. Other jobs exposed that Incus 6.0 lacks `project get-current`;
   project discovery now uses the CSV project list's current-project marker.
-- [Linux and Windows CI](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449571748):
+- [All-eight-quest Incus matrix](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50451422960):
+  **8/8 passed** at `5238456` on separate Ubuntu 24.04 hosted VMs running Incus
+  6.0 with Debian 13 guests. The database job logged preserved original DB
+  and payment record, preserved supplied code/image, enforced PostgreSQL
+  AppArmor and a successful fresh database-backed operation; rejected the
+  uncorrected incident and removed the test instance. Reports verified the
+  original image ID and archive. Silent Service again denied wrong-token
+  cleanup and honored its saved non-default project; the timer again passed
+  after reboot.
+- [Linux and Windows checks at 5238456](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50451422953):
+  both jobs passed, including the consolidated Bash constraint tests and
+  mocked Windows doctor commands targeting local Incus.
+- [Earlier Linux and Windows CI](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449571748):
   all jobs passed on `70de6a8` and [again on `cdbaf8e`](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449910162).
 
-The database quest has been explicitly marked `needs-incus-test` alongside
-the four new candidates.
+The database quest and four newly authored quests retain
+`needs-incus-test` because hosted automation is not the same as manual
+play or target-host validation. No markers have been silently cleared.
+See [alpha release checklist](ALPHA-RELEASE.md) for remaining gates.
 
 The integration jobs are limited to the review branch (or manual dispatch),
 only run on disposable GitHub-hosted Ubuntu VMs, and do not access PHOENIX or
@@ -86,8 +101,8 @@ Akamai Lab. Do not run the runner-preparation script on a personal host.
    preparation, ensure `status` reports phase, and retry cleanup.
 5. Confirm original application constraints and each new quest's incident,
    baseline and verification on the target host. The timer restart passed
-   in hosted CI; repeat on the target host. Investigate the database socket
-   failure without weakening isolation.
+   in hosted CI; repeat on the target host. Confirm the database compatibility profile is enforced on the
+   target host without weakening isolation.
 6. Remove each new scenario's validation marker only after recording actual
    Incus results and completing the remaining interactive play checks. Until then
    the marker indicates the scenario is still a candidate, even if CI passed.
