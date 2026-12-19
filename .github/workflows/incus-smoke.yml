@@ -47,6 +47,7 @@ jobs:
           LINTENDO_SMOKE_QUEST: ${{ matrix.quest }}
           LINTENDO_RUN_INCUS_TESTS: '1'
           LINTENDO_SMOKE_DIAGNOSTICS: '1'
+          LINTENDO_SMOKE_ISOLATION: '1'
           LINTENDO_PRESERVE_ON_FAILURE: '1'
         run: |
           if [ "$LINTENDO_SMOKE_QUEST" = linux/silent-service ]; then
@@ -66,7 +67,7 @@ jobs:
           sudo journalctl -k --no-pager | grep -E 'apparmor="DENIED"|audit:.*denied' | tail -n 60 || true
   ssh-lifecycle:
     if: github.repository == 'JAIVIGNESH2002/Lintendo'
-    name: Incus / OpenSSH disconnect recovery
+    name: Incus / SSH and daemon recovery
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -79,6 +80,10 @@ jobs:
         env:
           LINTENDO_RUN_INCUS_TESTS: '1'
         run: tests/ci/ssh-lifecycle.sh
+      - name: Real daemon outage and recovery
+        env:
+          LINTENDO_RUN_INCUS_TESTS: '1'
+        run: sg incus-admin -c 'tests/ci/daemon-recovery.sh'
       - name: Runner diagnostics
         if: failure()
         run: |

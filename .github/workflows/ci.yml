@@ -15,6 +15,10 @@ jobs:
           for script in runtime/lib/*.sh; do bash -n "$script"; done
           for script in tests/*.sh; do bash "$script"; done
           python3 tests/pty-lock.py
+          python3 tests/isolation-audit.py
+          rc=0
+          LINTENDO_RUN_INCUS_TESTS=0 tests/ci/daemon-recovery.sh || rc=$?
+          [ "$rc" = 2 ]
   windows:
     runs-on: windows-latest
     steps:

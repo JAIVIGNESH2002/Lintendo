@@ -65,6 +65,9 @@ for quest in "${quests[@]}"; do
   instance="local:$name"
   export INCUS_PROJECT="$project"
   [ "$(incus config get "$instance" user.lintendo.session)" = "$session" ]
+  if [ "${LINTENDO_SMOKE_ISOLATION:-0}" = 1 ]; then
+    python3 tests/integration/isolation_audit.py "$name" "$quest"
+  fi
   if [ "$quest" = linux/silent-service ]; then
     # Only corrupt our private test state, never the actual guest metadata.
     cp "$LINTENDO_STATE_DIR/state" "$LINTENDO_STATE_DIR/state.good"
@@ -127,6 +130,9 @@ for quest in "${quests[@]}"; do
     done
     [ "$restarted" = 1 ] || { echo 'Timer failed after guest restart' >&2; exit 1; }
     echo 'PASS: timer persists after restart'
+  fi
+  if [ "${LINTENDO_SMOKE_ISOLATION:-0}" = 1 ]; then
+    python3 tests/integration/isolation_audit.py "$name" "$quest"
   fi
   INCUS_PROJECT=default ./lintendo destroy
   [ ! -f "$LINTENDO_STATE_DIR/state" ]
