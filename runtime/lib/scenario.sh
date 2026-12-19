@@ -132,13 +132,15 @@ lintendo_load_state() {
   file="$(lintendo_state_file)"
   [ -e "$file" ] || return 1
   [ -f "$file" ] && [ ! -L "$file" ] || lintendo_die "invalid state file: $file"
-  scenario_id= instance_name= started_at= phase=ready scenario_path=
+  scenario_id= instance_name= started_at= phase=ready scenario_path= incus_project= session_id=
   while IFS='=' read -r key value; do
     case "$key" in
       scenario_id) scenario_id="$value" ;;
       instance_name) instance_name="$value" ;;
       started_at) started_at="$value" ;;
       phase) phase="$value" ;;
+      incus_project) incus_project="$value" ;;
+      session_id) session_id="$value" ;;
       scenario_path) ;; # Legacy field; intentionally not trusted.
       *) lintendo_die "unrecognized state field: $key" ;;
     esac
@@ -147,6 +149,11 @@ lintendo_load_state() {
   [[ "$instance_name" =~ ^lintendo-[a-z0-9-]+$ ]] || lintendo_die "invalid instance name in state"
   [[ "$started_at" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || lintendo_die "invalid start time in state"
   case "$phase" in preparing|ready) ;; *) lintendo_die "invalid phase in state" ;; esac
+  # Both fields are absent only in legacy state. Never accept partial ownership.
+  if [ -n "$incus_project" ] || [ -n "$session_id" ]; then
+    [[ "$incus_project" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || lintendo_die "invalid Incus project in state"
+    [[ "$session_id" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || lintendo_die "invalid session ID in state"
+  fi
 }
 
 lintendo_state_lock() {
@@ -163,13 +170,14 @@ lintendo_write_state() {
   local instance_name="$2"
   local started_at="$3"
   local phase="$4"
+  local project="$5" session="$6"
   local dir file temp
   dir="$(lintendo_state_dir)"
   file="$(lintendo_state_file)"
   (umask 077; mkdir -p "$dir") || return
   temp="$(mktemp "$dir/.state.XXXXXX")" || return
-  if ! printf 'scenario_id=%s\ninstance_name=%s\nstarted_at=%s\nphase=%s\n' \
-      "$scenario_id" "$instance_name" "$started_at" "$phase" > "$temp" ||
+  if ! printf 'scenario_id=%s\ninstance_name=%s\nstarted_at=%s\nphase=%s\nincus_project=%s\nsession_id=%s\n' \
+      "$scenario_id" "$instance_name" "$started_at" "$phase" "$project" "$session" > "$temp" ||
       ! mv -fT "$temp" "$file"; then
     rm -f "$temp"
     return 1
@@ -182,6 +190,13 @@ lintendo_clear_state() {
 
 lintendo_require_active_state() {
   lintendo_load_state || lintendo_die "no active quest state found"
+}
+
+lintendo_bind_state_scope() {
+  [ -n "$incus_project" ] && [ -n "$session_id" ] ||
+    lintendo_die "legacy state has no ownership proof; inspect status and recover manually (see runtime/README.md)"
+  # Ignore changed caller project selection. The persisted project is authoritative.
+  export INCUS_PROJECT="$incus_project"
 }
 
 lintendo_require_ready_state() {

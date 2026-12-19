@@ -15,6 +15,7 @@ OpenSSH/controller session.
 | Area | Evidence / required follow-up |
 | --- | --- |
 | Lifecycle fail-fast, atomic state, failed cleanup, lock, detach and resume | Bash failure-injection/mocked tests in `tests/lifecycle.sh`; **NEEDS-INCUS-TEST** for real interruption, PTY and daemon failure. |
+| Instance ownership / fixed project | Mocked stale token, project override, launch collision, access failure and legacy state; **NEEDS-INCUS-TEST** in a non-default project. |
 | Quest catalogue / manifest validation | `tests/catalog.sh`, Bash syntax and Python compilation. |
 | Host preparation | Mocked plan/apply, preservation of existing configuration, unsupported OS; **NEEDS-HOST-TEST** on a throwaway Debian 13 VM, never on PHOENIX first. |
 | Controller argument validation, remote forwarding, explicit preparation | Mocked SSH tests; **NEEDS-WINDOWS-TEST** on Windows PowerShell + actual SSH connection. |

@@ -51,14 +51,15 @@ YAML
 mapfile -t capabilities < <(lintendo_yaml_capabilities "$tmpdir/with-nesting.yaml")
 [ "${#capabilities[@]}" -eq 1 ] && [ "${capabilities[0]}" = "nesting" ]
 
-lintendo_create_instance images:debian/13 nested-test "${capabilities[@]}"
-grep -Fxq 'launch images:debian/13 nested-test -c security.nesting=true' "$LINTENDO_MOCK_INCUS_LOG"
+session=11111111-1111-1111-1111-111111111111
+lintendo_create_instance images:debian/13 nested-test "$session" "${capabilities[@]}"
+grep -Fxq 'launch images:debian/13 local:nested-test -c user.lintendo.session=11111111-1111-1111-1111-111111111111 -c security.nesting=true' "$LINTENDO_MOCK_INCUS_LOG"
 
 : > "$LINTENDO_MOCK_INCUS_LOG"
 mapfile -t capabilities < <(lintendo_yaml_capabilities "$tmpdir/without-capabilities.yaml")
 [ "${#capabilities[@]}" -eq 0 ]
-lintendo_create_instance images:debian/13 ordinary-test "${capabilities[@]}"
-grep -Fxq 'launch images:debian/13 ordinary-test' "$LINTENDO_MOCK_INCUS_LOG"
+lintendo_create_instance images:debian/13 ordinary-test "$session" "${capabilities[@]}"
+grep -Fxq 'launch images:debian/13 local:ordinary-test -c user.lintendo.session=11111111-1111-1111-1111-111111111111' "$LINTENDO_MOCK_INCUS_LOG"
 if grep -q 'security.nesting=true' "$LINTENDO_MOCK_INCUS_LOG"; then
   printf 'ordinary container launch unexpectedly enabled nesting\n' >&2
   exit 1

@@ -26,7 +26,7 @@ if [ "$#" -gt 0 ]; then
 fi
 command -v incus >/dev/null
 command -v wget >/dev/null
-incus list --format csv >/dev/null
+incus list local: --format csv >/dev/null
 # Always isolate test state from the learner's active quest.
 LINTENDO_STATE_DIR="$(mktemp -d)"
 export LINTENDO_STATE_DIR
@@ -34,12 +34,15 @@ cleanup() {
   local original_status=$?
   if [ -f "$LINTENDO_STATE_DIR/state" ]; then
     if [ "$original_status" -ne 0 ] && [ "${LINTENDO_SMOKE_DIAGNOSTICS:-0}" = 1 ]; then
-      local failed_instance
-      failed_instance="$(sed -n 's/^instance_name=//p' "$LINTENDO_STATE_DIR/state")"
-      if [[ "$failed_instance" =~ ^lintendo-[a-z0-9-]+$ ]]; then
-        printf '\nDiagnostic for %s (before cleanup):\n' "$failed_instance" >&2
-        incus info "$failed_instance" --show-log >&2 || true
-        incus exec "$failed_instance" -- journalctl -b -n 100 --no-pager >&2 || true
+      local failed_name failed_project failed_session
+      failed_name="$(sed -n 's/^instance_name=//p' "$LINTENDO_STATE_DIR/state")"
+      failed_project="$(sed -n 's/^incus_project=//p' "$LINTENDO_STATE_DIR/state")"
+      failed_session="$(sed -n 's/^session_id=//p' "$LINTENDO_STATE_DIR/state")"
+      if [[ "$failed_name" =~ ^lintendo-[a-z0-9-]+$ && "$failed_project" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ && "$failed_session" =~ ^[a-f0-9-]{36}$ ]] &&
+          [ "$(INCUS_PROJECT="$failed_project" incus config get "local:$failed_name" user.lintendo.session 2>/dev/null)" = "$failed_session" ]; then
+        printf '\nDiagnostic for %s (before cleanup):\n' "$failed_name" >&2
+        INCUS_PROJECT="$failed_project" incus info "local:$failed_name" --show-log >&2 || true
+        INCUS_PROJECT="$failed_project" incus exec "local:$failed_name" -- journalctl -b -n 100 --no-pager >&2 || true
       fi
     fi
     if ! ./lintendo destroy; then
@@ -55,8 +58,24 @@ trap cleanup EXIT
 for quest in "${quests[@]}"; do
   printf '\n=== %s ===\n' "$quest"
   ./lintendo play "$quest" --detach
-  instance="$(sed -n 's/^instance_name=//p' "$LINTENDO_STATE_DIR/state")"
-  [[ "$instance" =~ ^lintendo-[a-z0-9-]+$ ]]
+  name="$(sed -n 's/^instance_name=//p' "$LINTENDO_STATE_DIR/state")"
+  project="$(sed -n 's/^incus_project=//p' "$LINTENDO_STATE_DIR/state")"
+  session="$(sed -n 's/^session_id=//p' "$LINTENDO_STATE_DIR/state")"
+  [[ "$name" =~ ^lintendo-[a-z0-9-]+$ && "$project" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ && "$session" =~ ^[a-f0-9-]{36}$ ]]
+  instance="local:$name"
+  export INCUS_PROJECT="$project"
+  [ "$(incus config get "$instance" user.lintendo.session)" = "$session" ]
+  if [ "$quest" = linux/silent-service ]; then
+    # Only corrupt our private test state, never the actual guest metadata.
+    cp "$LINTENDO_STATE_DIR/state" "$LINTENDO_STATE_DIR/state.good"
+    sed -i 's/^session_id=.*/session_id=00000000-0000-0000-0000-000000000000/' "$LINTENDO_STATE_DIR/state"
+    mismatch_status=0
+    ./lintendo destroy || mismatch_status=$?
+    mv "$LINTENDO_STATE_DIR/state.good" "$LINTENDO_STATE_DIR/state"
+    [ "$mismatch_status" -ne 0 ] || { echo 'Wrong ownership token allowed destruction' >&2; exit 1; }
+    [ "$(incus config get "$instance" user.lintendo.session)" = "$session" ]
+    echo 'PASS: wrong ownership token refused'
+  fi
   if ./lintendo verify; then
     echo "Incident unexpectedly passes verification" >&2
     exit 1
@@ -93,6 +112,11 @@ for quest in "${quests[@]}"; do
     sleep 1
   done
   [ "$passed" = 1 ] || { echo "Verification failed after repair: $quest" >&2; exit 1; }
+  if [ "$quest" = linux/silent-service ] && [ "$project" != default ]; then
+    # Caller selection must not redirect verification or destruction.
+    INCUS_PROJECT=default ./lintendo verify
+    echo 'PASS: persisted project used despite caller override'
+  fi
   if [ "$quest" = linux/stalled-timer ]; then
     # An enabled timer must keep working after an actual guest restart.
     incus restart "$instance"
@@ -104,10 +128,10 @@ for quest in "${quests[@]}"; do
     [ "$restarted" = 1 ] || { echo 'Timer failed after guest restart' >&2; exit 1; }
     echo 'PASS: timer persists after restart'
   fi
-  ./lintendo destroy
+  INCUS_PROJECT=default ./lintendo destroy
   [ ! -f "$LINTENDO_STATE_DIR/state" ]
-  remaining="$(incus list "$instance" --format csv -c n)"
-  if grep -Fxq -- "$instance" <<< "$remaining"; then
+  remaining="$(incus list local: "$name" --format csv -c n)"
+  if grep -Fxq -- "$name" <<< "$remaining"; then
     echo "Instance still exists after successful destroy: $instance" >&2
     exit 1
   fi

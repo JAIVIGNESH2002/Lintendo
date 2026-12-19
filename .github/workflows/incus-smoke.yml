@@ -49,6 +49,11 @@ jobs:
           LINTENDO_SMOKE_DIAGNOSTICS: '1'
           LINTENDO_PRESERVE_ON_FAILURE: '1'
         run: |
+          if [ "$LINTENDO_SMOKE_QUEST" = linux/silent-service ]; then
+            # A non-default project validates runtime scope, not just the env mock.
+            sg incus-admin -c 'incus project create lintendo-ci -c features.images=false -c features.profiles=false'
+            export INCUS_PROJECT=lintendo-ci
+          fi
           sg incus-admin -c 'tests/integration/automated-smoke.sh "$LINTENDO_SMOKE_QUEST"'
       - name: Runner diagnostics
         if: failure()

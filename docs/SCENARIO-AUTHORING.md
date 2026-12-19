@@ -55,8 +55,9 @@ Asset files are copied flat to `/opt/blackmesa/` in the guest.
 
 Use `set -euo pipefail`, time-bounded probes and explicit error handling.
 Avoid leaking repairs in learner-facing output. Exit zero only when the
-contract is satisfied. Host scripts receive the instance name and IP as positional
-arguments and via environment variables. Guest scripts receive the instance
+contract is satisfied. Host scripts receive the local-qualified Incus instance reference and IP as positional
+arguments and via environment variables; `INCUS_PROJECT` is pinned to the
+recorded project. Guest scripts receive the bare instance
 name and IP through environment variables. Never read runtime state directly
 from a quest. A scenario may use any required asset names.
 
