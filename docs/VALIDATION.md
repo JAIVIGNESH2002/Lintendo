@@ -3,12 +3,10 @@
 Baseline: master at `4eb1777` (machine readiness doctor).
 This is still a V0 prototype with eight candidate quests; the branch is not a production-ready release.
 
-Local checks: eight Bash suites pass, including smoke-test state isolation.
+Local checks: nine Bash suites pass, including smoke-test state isolation.
 Both PowerShell suites passed using PowerShell 7.5.4 on Linux and through
 GitHub Actions on Windows. Real Incus integration now runs each quest in a
-separate Ubuntu 24.04 GitHub-hosted VM with Incus 6.0. Seven quests use
-Debian 13 guests; the database quest is testing an Ubuntu 24.04 guest as a
-compatibility alternative while retaining the same Docker/PostgreSQL incident.
+separate Ubuntu 24.04 GitHub-hosted VM with Incus 6.0. All eight quests use Debian 13 guests.
 This is not a substitute for provisioning a Debian 13 host or a real Windows
 OpenSSH/controller session.
 
@@ -20,9 +18,10 @@ OpenSSH/controller session.
 | Host preparation | Mocked plan/apply, preservation of existing configuration, unsupported OS; **NEEDS-HOST-TEST** on a throwaway Debian 13 VM, never on PHOENIX first. |
 | Controller argument validation, remote forwarding, explicit preparation | Mocked SSH tests; **NEEDS-WINDOWS-TEST** on Windows PowerShell + actual SSH connection. |
 | Original four quests | Silent Service, Forbidden Config and Restless Worker passed the real lifecycle. Unreachable Database failed during PostgreSQL startup; **NEEDS-INCUS-TEST** follow-up. |
+| Scenario preservation constraints | Mocked replacement database, altered code, lost historical record, changed worker image, archive loss and lost confinement rejected; **NEEDS-INCUS-TEST** with the new verification. |
 | Stalled Timer | Real lifecycle and actual guest restart passed, including two fresh refreshes after restart; interactive play remains gated. |
 | Misdirected Proxy | Real lifecycle passed (baseline, injected HTTP 502, repair, fresh verification, cleanup); interactive play remains gated. |
-| Read-Only Reports | Real lifecycle passed (nested Docker, reproduced read-only incident, successful fresh report, archive retained, cleanup); interactive play remains gated. |
+| Read-Only Reports | Real lifecycle passed (nested Docker, reproduced read-only incident, fresh report, archive retained, cleanup); original-image-ID check strengthened; retest and interactive play remain gated. |
 | Unresolved Service | Real lifecycle passed (name lookup, direct dependency, injected HTTP 503, repair, fresh verification, cleanup); interactive play remains gated. |
 | CI | Linux and Windows checks passed; automated disposable Incus matrix 7/8 at `70de6a8` and `cdbaf8e`. |
 | Interactive smoke scripts | Explicit opt-in, independent temporary state, failed cleanup retains recovery state. Mock regression suite `tests/smoke-safety.sh`; **NEEDS-WINDOWS-TEST** for interactive use. |
@@ -47,9 +46,15 @@ OpenSSH/controller session.
   7/8 again; the kernel audit directly confirmed `docker-default` in the nested
   Incus AppArmor namespace denies Unix stream socket creation (protocol
   match failure). This is not a PostgreSQL directory permission problem.
-  Test an Ubuntu 24.04 guest with its distro-provided Docker package as a
-  compatibility alternative; host and all other quests remain Debian 13 targets.
-  The database candidate remains marked until tested. Do not use privileged nested Docker,
+- [Ubuntu guest compatibility experiment](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50450686310):
+  Docker 29.1.3/runc 1.3.4 failed earlier, while reopening a namespaced sysctl
+  file. Reverted the guest back to Debian 13. The Debian Docker 26.1.5
+  profile generator lacks an explicit ABI declaration; current upstream
+  Moby uses `abi/3.0` when available. The new scenario-specific PostgreSQL
+  profile is derived from Docker 26.1.5 default policy (same deny rules,
+  explicitly named and ABI-pinned). It is loaded solely inside the quest
+  guest and verified in enforce mode. This is a compatibility candidate
+  pending a successful full run. Do not use privileged nested Docker,
   unconfined AppArmor profiles or disable host confinement to pass this test.
 - [Linux and Windows CI](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449571748):
   all jobs passed on `70de6a8` and [again on `cdbaf8e`](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449910162).

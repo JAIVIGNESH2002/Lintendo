@@ -12,6 +12,7 @@ TOKEN_RE = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
 def db_env():
     env = os.environ.copy()
     env["PGPASSWORD"] = os.environ["DB_PASSWORD"]
+    env.setdefault("PGCONNECT_TIMEOUT", "3")
     return env
 
 

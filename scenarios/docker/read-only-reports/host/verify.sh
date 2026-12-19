@@ -2,8 +2,8 @@
 set -euo pipefail
 instance="${1:?instance name required}"
 image="$(incus exec "$instance" -- docker inspect -f '{{.Image}}' report-worker)"
-original="$(incus exec "$instance" -- docker image inspect -f '{{.Id}}' inventory-report-worker:local)"
-[ "$image" = "$original" ]
+original="$(incus exec "$instance" -- cat /var/lib/blackmesa/quest-evidence/report-image)"
+[[ "$original" =~ ^sha256:[a-f0-9]{64}$ ]] && [ "$image" = "$original" ] || { echo "Original worker image was replaced" >&2; exit 1; }
 mount="$(incus exec "$instance" -- docker inspect -f '{{range .Mounts}}{{if eq .Destination "/reports"}}{{.Source}}:{{.RW}}{{end}}{{end}}' report-worker)"
 [ "$mount" = /var/lib/blackmesa/reports:true ]
 incus exec "$instance" -- grep -Fxq 'archived-report:2026' /var/lib/blackmesa/reports/archive.txt

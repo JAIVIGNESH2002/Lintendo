@@ -26,7 +26,7 @@ For the first integration host, PHOENIX must provide:
 - `bash`, `flock` (util-linux)
 - `incus` CLI configured for the current user
 - Internet access from Incus instances
-- Ability to launch `images:debian/13` and `images:ubuntu/24.04` (database quest compatibility candidate)
+- Ability to launch `images:debian/13`
 - Host `wget` for host-perspective HTTP verification
 
 `wget` is isolated to the scenario host verifier scripts so it can later be
@@ -140,6 +140,7 @@ tests/lifecycle.sh
 tests/catalog.sh
 tests/prepare.sh
 tests/smoke-safety.sh
+tests/constraints.sh
 ```
 
 Interactive integration tests require a disposable Linux + Incus host, an interactive terminal and explicit opt-in:
