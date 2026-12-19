@@ -63,23 +63,23 @@ if (`$compact -match "id-nG") {
   exit 0
 }
 
-if (`$compact -match "incuslist--formatcsv") {
+if (`$compact -match "incuslistlocal:--formatcsv") {
   if (`$mode -eq "incus-inaccessible" -or `$mode -eq "incus-missing") { exit 1 }
   exit 0
 }
 
-if (`$compact -match "incusprofileshowdefault") {
+if (`$compact -match "incusprofileshowlocal:default") {
   if (`$mode -eq "incus-uninitialized") { exit 1 }
   exit 0
 }
 
-if (`$compact -match "incusstoragelist") {
+if (`$compact -match "incusstoragelistlocal:") {
   if (`$mode -eq "incus-uninitialized") { exit 1 }
   Write-Output "default"
   exit 0
 }
 
-if (`$compact -match "incusnetworklist") {
+if (`$compact -match "incusnetworklistlocal:") {
   if (`$mode -eq "incus-uninitialized") { exit 1 }
   Write-Output "incusbr0,bridge,YES"
   exit 0
@@ -132,6 +132,10 @@ exit 0
   if ($doctor.text -notmatch "Incus daemon access") { throw "healthy doctor did not check Incus access" }
   if ($doctor.text -notmatch "Storage available") { throw "healthy doctor did not check storage" }
   if ($doctor.text -notmatch "Networking available") { throw "healthy doctor did not check networking" }
+  $doctorCommands = Get-Content -Raw $sshLog
+  foreach ($expected in @("incus list local:", "incus profile show local:default", "incus storage list local:", "incus network list local:")) {
+    if (!$doctorCommands.Contains($expected)) { throw "doctor did not pin local Incus target: $expected" }
+  }
 
   $doctor = Invoke-Doctor "ssh-failure"
   if ($doctor.code -eq 0 -or $doctor.text -notmatch "SSH connection failed") { throw "doctor did not distinguish SSH failure" }

@@ -8,7 +8,7 @@ This repository currently contains the V0 vertical slice:
 - Bash runtime orchestration
 - Incus system-container backend only
 - Eight scenarios across Linux, Docker and networking; newly authored quests
-  are marked `needs-incus-test` in the catalogue
+  and unresolved candidates are marked `needs-incus-test` in the catalogue
 - Baseline, incident, and solution verification
 - Minimal inspectable local state, detached play and resume
 
@@ -20,7 +20,7 @@ backends.
 
 V0 is designed to run on a Linux host with Incus initialized.
 
-For the first integration host, PHOENIX must provide:
+For a dedicated integration host, provide:
 
 - Debian 13 or compatible Linux host
 - `bash`, `flock` (util-linux)
@@ -81,8 +81,10 @@ resumed or verified; use `destroy` to clean up. If deletion fails, state stays
 on disk so you can retry; `LINTENDO_PRESERVE_ON_FAILURE=1` preserves failed
 instances for diagnostics. A failed learner shell does not delete the quest.
 Mutating commands are serialized by a state lock (including interactive play);
-`status` can inspect state during play. Use the same Incus remote/project for
-all operations on an active quest.
+`status` can inspect state during play. The project and ownership marker are
+recorded at launch; runtime operations explicitly target that local project.
+Legacy state without an ownership marker requires manual inspection before
+cleanup; see [runtime recovery](runtime/README.md#instance-ownership-and-recovery).
 
 Use `--verbose` with `play` to show safe lifecycle milestones while still
 hiding setup command output:
@@ -163,3 +165,4 @@ These tests use a separate temporary state directory, prove verification fails
 before a repair and passes after it, and attempt cleanup on exit. They pull
 packages and images. See [validation status](docs/VALIDATION.md) for test gates
 and [scenario authoring](docs/SCENARIO-AUTHORING.md) for the quest contract.
+See the [alpha release checklist](docs/ALPHA-RELEASE.md) before publishing.

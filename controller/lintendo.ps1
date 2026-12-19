@@ -251,7 +251,7 @@ function Machine-Check($argv) {
   if ($code -ne 0) { throw "Connected to $($machine.name), but Lintendo runtime was not found" }
   Write-Host ("{0} Lintendo runtime exists/reachable" -f (Ok-Mark))
 
-  Invoke-Ssh $machine 'command -v incus >/dev/null 2>&1 && incus list --format csv >/dev/null' $false
+  Invoke-Ssh $machine 'command -v incus >/dev/null 2>&1 && incus list local: --format csv >/dev/null' $false
   $code = $LASTEXITCODE
   if ($code -ne 0) { throw "Connected to $($machine.name), but Incus is not usable by this user" }
   Write-Host ("{0} Incus is usable by remote user" -f (Ok-Mark))
@@ -318,7 +318,7 @@ function Machine-Doctor($argv) {
   if ($arch -in @("x86_64", "amd64")) {
     Doctor-Ok "Linux x86_64"
   } else {
-    $ready = Doctor-Fail "Unsupported architecture: $arch" "This V0 runtime has been validated on Debian x86_64 hosts."
+    $ready = Doctor-Fail "Unsupported architecture: $arch" "This V0 runtime targets Linux x86_64; see the validation ledger for tested hosts."
   }
 
   Write-Host ""
@@ -356,24 +356,24 @@ function Machine-Doctor($argv) {
       $ready = Doctor-Fail "current session lacks incus-admin" "Log out and reconnect after adding the user to incus-admin."
     }
 
-    $incusAccess = & Test-Remote -machine $machine -command "incus list --format csv"
+    $incusAccess = & Test-Remote -machine $machine -command "incus list local: --format csv"
     if ($incusAccess) {
-      Doctor-Ok "Incus daemon access"
+      Doctor-Ok "Incus daemon access (local)"
 
-      if (& Test-Remote -machine $machine -command "incus profile show default") {
-        Doctor-Ok "Incus initialized"
+      if (& Test-Remote -machine $machine -command "incus profile show local:default") {
+        Doctor-Ok "Default profile accessible"
       } else {
         $ready = Doctor-Fail "Incus not initialized" "Run Incus initialization manually on the host."
       }
 
-      $storageCheck = "incus storage list --format csv | grep -q ."
+      $storageCheck = "incus storage list local: --format csv | grep -q ."
       if (& Test-Remote -machine $machine -command $storageCheck) {
         Doctor-Ok "Storage available"
       } else {
         $ready = Doctor-Fail "No usable storage pool" "Create or initialize an Incus storage pool."
       }
 
-      $networkCheck = "incus network list --format csv | grep -q " + ",bridge,YES,"
+      $networkCheck = "incus network list local: --format csv | grep -q " + ",bridge,YES,"
       if (& Test-Remote -machine $machine -command $networkCheck) {
         Doctor-Ok "Networking available"
       } else {

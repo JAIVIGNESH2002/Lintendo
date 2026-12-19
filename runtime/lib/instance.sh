@@ -7,10 +7,13 @@ lintendo_require_incus() {
 # V0 always targets the local Incus daemon on the selected Linux machine.
 # Pin the project for the entire operation, including scenario host scripts.
 lintendo_select_project() {
-  local project
+  local project projects
   project="${INCUS_PROJECT:-}"
   if [ -z "$project" ]; then
-    project="$(incus project get-current local:)" || return
+    # Incus 6.0 has no project get-current subcommand. Its CSV list
+    # annotates the current project in the first column; pin the locale.
+    projects="$(LC_ALL=C incus project list local: --format csv)" || return
+    project="$(awk -F, '$1 ~ / \(current\)$/ { sub(/ \(current\)$/, "", $1); print $1 }' <<< "$projects")"
   fi
   [[ "$project" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || {
     printf 'Could not identify a valid local Incus project\n' >&2

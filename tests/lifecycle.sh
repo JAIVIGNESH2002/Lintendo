@@ -22,7 +22,9 @@ if [ "$1" != project ] && [ "${INCUS_PROJECT:-}" != "test-lab" ]; then
   exit 1
 fi
 case "$1" in
-  project) [ "$*" = "project get-current local:" ]; printf 'test-lab\n'; exit ;;
+  project) [ "$*" = "project list local: --format csv" ] || exit 1
+    printf 'default,YES,YES,YES,YES,YES,NO,Default,1\ntest-lab (current),YES,YES,YES,YES,NO,NO,Test,0\n'
+    exit ;;
   list)
     [ "$2" = local: ] || exit 1
     [ "$mode" != offline ] || exit 1
