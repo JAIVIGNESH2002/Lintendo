@@ -1,0 +1,27 @@
+id: networking/unresolved-service
+name: The Unresolved Service
+image: images:debian/13
+validation: needs-incus-test
+dependencies:
+  packages:
+    - python3
+mission: |
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+         THE UNRESOLVED SERVICE
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  The order API returns a dependency error. The
+  inventory team reports their service is healthy,
+  but the order API cannot reach it by its internal
+  service name.
+
+  MISSION
+
+  Restore order-to-inventory connectivity using the
+  existing internal service name and address.
+
+  CONSTRAINTS
+
+  Do not replace either application or hardcode an
+  IP address into the order API.
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

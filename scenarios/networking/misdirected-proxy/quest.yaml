@@ -1,0 +1,27 @@
+id: networking/misdirected-proxy
+name: The Misdirected Proxy
+image: images:debian/13
+validation: needs-incus-test
+dependencies:
+  packages:
+    - nginx
+    - python3
+mission: |
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+         THE MISDIRECTED PROXY
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  The inventory gateway returns a 502 error after a
+  configuration change. The application team reports
+  that the upstream service is still running.
+
+  MISSION
+
+  Restore access to the inventory health endpoint
+  through the existing gateway on port 80.
+
+  CONSTRAINTS
+
+  Keep nginx and the supplied application in place.
+  Do not expose the backend directly.
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

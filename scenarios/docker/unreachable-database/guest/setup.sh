@@ -17,6 +17,15 @@ done
 
 docker info >/dev/null 2>&1
 
+# Debian 13's Docker 26 default profile lacks an explicit policy ABI. Load
+# the corresponding rules with an explicit ABI only inside this guest,
+# preserving outer Incus confinement and Docker's default deny rules.
+if ! docker info --format '{{json .SecurityOptions}}' | grep -Fq name=apparmor; then
+  echo 'PostgreSQL quest requires AppArmor support; no unconfined fallback' >&2
+  exit 1
+fi
+apparmor_parser -Kr /opt/blackmesa/postgres.apparmor
+
 docker rm -f payments-api postgres >/dev/null 2>&1 || true
 docker network rm blackmesa-isolated blackmesa-payments >/dev/null 2>&1 || true
 
@@ -25,6 +34,7 @@ docker volume create blackmesa-postgres-data >/dev/null
 
 docker run -d \
   --name postgres \
+  --security-opt apparmor=lintendo-postgres \
   --network blackmesa-payments \
   --network-alias postgres \
   -e POSTGRES_USER=blackmesa \
@@ -34,13 +44,25 @@ docker run -d \
   postgres:16-alpine >/dev/null
 
 for _ in $(seq 1 60); do
-  if docker exec postgres pg_isready -U blackmesa -d payments >/dev/null 2>&1; then
+  if docker exec postgres pg_isready -h 127.0.0.1 -U blackmesa -d payments >/dev/null 2>&1; then
+    break
+  fi
+  # A stopped container will not become ready; surface the actual failure.
+  if [ "$(docker inspect -f '{{.State.Running}}' postgres)" != true ]; then
     break
   fi
   sleep 1
 done
+if ! docker exec postgres pg_isready -h 127.0.0.1 -U blackmesa -d payments >/dev/null 2>&1; then
+  printf 'PostgreSQL failed to become ready\n' >&2
+  docker ps -a >&2 || true
+  docker logs --tail 60 postgres >&2 || true
+  exit 1
+fi
 
-docker exec postgres pg_isready -U blackmesa -d payments >/dev/null
+# Check that the actual process is confined, not merely the Docker setting.
+[ "$(docker inspect -f '{{.AppArmorProfile}}' postgres)" = lintendo-postgres ]
+docker exec postgres cat /proc/self/attr/current | grep -Eq '(^|//&)lintendo-postgres \(enforce\)$'
 
 docker build -t blackmesa/payments-api:local /opt/blackmesa/payments-api >/dev/null
 
@@ -68,3 +90,12 @@ if ! docker exec payments-api python3 /opt/payments-api/app.py charge setup-prob
   exit 1
 fi
 docker exec postgres psql -U blackmesa -d payments -c "DELETE FROM payments WHERE token = 'setup-probe';" >/dev/null
+
+# Scenario-owned recovery evidence. The learner is trusted guest root; this
+# catches accidental recreation/replacement, not deliberate evidence forgery.
+install -d -m 0700 /var/lib/blackmesa/quest-evidence
+docker inspect -f '{{.Id}}' postgres > /var/lib/blackmesa/quest-evidence/postgres-id
+docker inspect -f '{{.Image}}' payments-api > /var/lib/blackmesa/quest-evidence/payments-image
+docker exec payments-api python3 /opt/payments-api/app.py charge original-payment >/dev/null
+docker exec postgres psql -U blackmesa -d payments -v ON_ERROR_STOP=1 -Atq -c   "SELECT extract(epoch FROM processed_at) FROM payments WHERE token = 'original-payment';"   > /var/lib/blackmesa/quest-evidence/original-payment
+[ -s /var/lib/blackmesa/quest-evidence/original-payment ]

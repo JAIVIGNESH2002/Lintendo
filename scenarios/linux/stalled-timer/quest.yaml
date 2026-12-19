@@ -1,0 +1,26 @@
+id: linux/stalled-timer
+name: The Stalled Timer
+image: images:debian/13
+validation: needs-incus-test
+dependencies:
+  packages:
+    - python3
+mission: |
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            THE STALLED TIMER
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  A periodic inventory refresh stopped running after
+  maintenance. The refresh command itself can still
+  be executed manually.
+
+  MISSION
+
+  Restore recurring inventory refreshes, including
+  automatic startup after reboot.
+
+  CONSTRAINTS
+
+  Do not replace the supplied refresh command.
+  Use the existing systemd service and timer.
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

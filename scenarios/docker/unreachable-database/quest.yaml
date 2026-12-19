@@ -1,6 +1,7 @@
 id: docker/unreachable-database
 name: The Unreachable Database
 image: images:debian/13
+validation: needs-incus-test
 environment:
   capabilities:
     - nesting
@@ -8,6 +9,7 @@ dependencies:
   packages:
     - ca-certificates
     - docker.io
+    - apparmor
 mission: |
   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         THE UNREACHABLE DATABASE

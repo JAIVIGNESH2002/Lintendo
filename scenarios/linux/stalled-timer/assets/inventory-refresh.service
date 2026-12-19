@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh inventory
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/blackmesa/refresh.py
+DynamicUser=true
+StateDirectory=inventory-refresh
+NoNewPrivileges=true

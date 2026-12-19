@@ -1,0 +1,12 @@
+[Unit]
+Description=Inventory health service
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/blackmesa/inventory.py
+Restart=on-failure
+NoNewPrivileges=true
+DynamicUser=true
+
+[Install]
+WantedBy=multi-user.target

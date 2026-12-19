@@ -9,11 +9,16 @@ LINTENDO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$LINTENDO_ROOT/runtime/lib/instance.sh"
 # shellcheck source=runtime/lib/lifecycle.sh
 . "$LINTENDO_ROOT/runtime/lib/lifecycle.sh"
+. "$LINTENDO_ROOT/runtime/lib/prepare.sh"
 
 usage() {
   cat <<'EOF'
 Usage:
-  ./lintendo play <scenario-id> [--verbose]
+  ./lintendo list
+  ./lintendo describe <scenario-id>
+  ./lintendo play <scenario-id> [--verbose] [--detach]
+  ./lintendo resume
+  ./lintendo prepare [--apply]
   ./lintendo verify
   ./lintendo status
   ./lintendo destroy
@@ -25,16 +30,39 @@ EOF
 main() {
   local command="${1:-}"
   case "$command" in
+    prepare)
+      if [ "$#" -eq 1 ]; then
+        lintendo_prepare 0
+      elif [ "$#" -eq 2 ] && [ "$2" = --apply ]; then
+        lintendo_prepare 1
+      else
+        usage >&2; exit 2
+      fi
+      ;;
+    list)
+      [ "$#" -eq 1 ] || { usage >&2; exit 2; }
+      lintendo_list
+      ;;
+    describe)
+      [ "$#" -eq 2 ] || { usage >&2; exit 2; }
+      lintendo_describe "$2"
+      ;;
+    resume)
+      [ "$#" -eq 1 ] || { usage >&2; exit 2; }
+      lintendo_state_lock
+      lintendo_resume
+      ;;
     play)
       if [ "$#" -lt 2 ]; then
         usage
         exit 2
       fi
       local scenario_id="$2"
-      local verbose=0
+      local verbose=0 detach=0
       shift 2
       while [ "$#" -gt 0 ]; do
         case "$1" in
+          --detach) detach=1 ;;
           --verbose)
             verbose=1
             ;;
@@ -46,13 +74,15 @@ main() {
         esac
         shift
       done
-      lintendo_play "$scenario_id" "$verbose"
+      lintendo_state_lock
+      lintendo_play "$scenario_id" "$verbose" "$detach"
       ;;
     verify)
       if [ "$#" -ne 1 ]; then
         usage
         exit 2
       fi
+      lintendo_state_lock
       lintendo_verify
       ;;
     status)
@@ -67,6 +97,7 @@ main() {
         usage
         exit 2
       fi
+      lintendo_state_lock
       lintendo_destroy
       ;;
     -h|--help|help|"")

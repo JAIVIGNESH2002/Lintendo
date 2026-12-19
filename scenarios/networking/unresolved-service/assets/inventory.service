@@ -1,0 +1,10 @@
+[Unit]
+Description=Inventory dependency
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/blackmesa/inventory.py
+DynamicUser=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

@@ -9,8 +9,12 @@ Usage:
   lintendo machine remove <name>
   lintendo machine check <name>
   lintendo machine doctor <name>
+  lintendo machine prepare <name> [--apply] (alias: machine setup)
 
-  lintendo play <quest> --machine <name>
+  lintendo list --machine <name>
+  lintendo describe <quest> --machine <name>
+  lintendo play <quest> [--verbose] [--detach] --machine <name>
+  lintendo resume --machine <name>
   lintendo status --machine <name>
   lintendo verify --machine <name>
   lintendo destroy --machine <name>
@@ -65,24 +69,39 @@ function Require-Name($name) {
   }
 }
 
-function Parse-Options($argv, $start) {
+function Parse-Options($argv, $start, $allowed) {
   $options = @{}
   $positionals = @()
   $i = $start
+  $names = @{
+    "--host" = "host"; "--user" = "user"; "--port" = "port"
+    "--identity" = "identity"; "--runtime-path" = "runtime_path"; "--machine" = "machine"
+  }
   while ($i -lt $argv.Count) {
     $arg = $argv[$i]
-    switch ($arg) {
-      "--host" { $i++; $options.host = $argv[$i] }
-      "--user" { $i++; $options.user = $argv[$i] }
-      "--port" { $i++; $options.port = [int]$argv[$i] }
-      "--identity" { $i++; $options.identity = $argv[$i] }
-      "--runtime-path" { $i++; $options.runtime_path = $argv[$i] }
-      "--machine" { $i++; $options.machine = $argv[$i] }
-      default { $positionals += $arg }
+    if ($arg -in $allowed) {
+      $key = $names[$arg]
+      if ($options.ContainsKey($key)) { throw "Duplicate option: $arg" }
+      $i++
+      if ($i -ge $argv.Count -or [string]::IsNullOrWhiteSpace($argv[$i]) -or $argv[$i].StartsWith("--")) {
+        throw "Missing value for $arg"
+      }
+      $options[$key] = $argv[$i]
+    } else {
+      $positionals += $arg
     }
     $i++
   }
   return @{ options = $options; positionals = $positionals }
+}
+
+function Validate-Machine($machine) {
+  # A target beginning with '-' can otherwise be interpreted as an SSH option.
+  if ($machine.host -notmatch '^[A-Za-z0-9][A-Za-z0-9_.:-]*$' -and
+      $machine.host -notmatch '^\[[0-9A-Fa-f:]+\]$') { throw "Invalid SSH host" }
+  if ($machine.user -and $machine.user -notmatch '^[A-Za-z0-9_][A-Za-z0-9_.-]*$') { throw "Invalid SSH user" }
+  if ($machine.port -and ($machine.port -notmatch '^\d+$' -or
+      [int64]$machine.port -lt 1 -or [int64]$machine.port -gt 65535)) { throw "Invalid SSH port" }
 }
 
 function Get-Machine($name) {
@@ -95,7 +114,8 @@ function Get-Machine($name) {
 }
 
 function Ssh-Args($machine, [bool]$tty) {
-  $sshArgs = @()
+  Validate-Machine $machine
+  $sshArgs = @("-o", "ConnectTimeout=10")
   if ($tty) { $sshArgs += "-t" }
   if ($machine.port) {
     $sshArgs += @("-p", [string]$machine.port)
@@ -107,7 +127,7 @@ function Ssh-Args($machine, [bool]$tty) {
   if ($machine.user) {
     $target = "$($machine.user)@$target"
   }
-  $sshArgs += $target
+  $sshArgs += @("--", $target)
   return $sshArgs
 }
 
@@ -119,7 +139,7 @@ function Remote-Lintendo-Command($machine, $runtimeArgs) {
   $joinedArgs = ($runtimeArgs | ForEach-Object { Shell-Quote $_ }) -join " "
   if ($machine.runtime_path) {
     $path = Shell-Quote $machine.runtime_path
-    return "cd $path && ./lintendo $joinedArgs"
+    return "cd -- $path && ./lintendo $joinedArgs"
   }
   return "lintendo $joinedArgs"
 }
@@ -150,6 +170,11 @@ function Invoke-Ssh-Capture($machine, $remoteCommand, [bool]$tty) {
   $sshArgs = Ssh-Args $machine $tty
   $sshArgs += $remoteCommand
   $sshExe = Ssh-Executable
+  # Windows PowerShell can turn native stderr into error records when
+  # redirecting it. Capture it as diagnostics while preserving exit status.
+  Get-Command $sshExe -ErrorAction Stop | Out-Null
+  $ErrorActionPreference = "Continue"
+  $PSNativeCommandUseErrorActionPreference = $false
   $output = & $sshExe @sshArgs 2>&1
   return [pscustomobject]@{
     code = $LASTEXITCODE
@@ -161,7 +186,8 @@ function Machine-Add($argv) {
   if ($argv.Count -lt 1) { throw "machine add requires a name" }
   $name = $argv[0]
   Require-Name $name
-  $parsed = Parse-Options $argv 1
+  $parsed = Parse-Options $argv 1 @("--host", "--user", "--port", "--identity", "--runtime-path")
+  if ($parsed.positionals.Count) { throw "Unexpected machine add arguments: $($parsed.positionals -join ' ')" }
   $options = $parsed.options
   $machine = [ordered]@{
     name = $name
@@ -172,6 +198,7 @@ function Machine-Add($argv) {
   if ($options.identity) { $machine.identity = $options.identity }
   if ($options.runtime_path) { $machine.runtime_path = $options.runtime_path }
 
+  Validate-Machine $machine
   $config = Load-Config
   $config.machines[$name] = [pscustomobject]$machine
   Save-Config $config
@@ -224,7 +251,7 @@ function Machine-Check($argv) {
   if ($code -ne 0) { throw "Connected to $($machine.name), but Lintendo runtime was not found" }
   Write-Host ("{0} Lintendo runtime exists/reachable" -f (Ok-Mark))
 
-  Invoke-Ssh $machine 'command -v incus >/dev/null 2>&1 && incus list --format csv >/dev/null' $false
+  Invoke-Ssh $machine 'command -v incus >/dev/null 2>&1 && incus list local: --format csv >/dev/null' $false
   $code = $LASTEXITCODE
   if ($code -ne 0) { throw "Connected to $($machine.name), but Incus is not usable by this user" }
   Write-Host ("{0} Incus is usable by remote user" -f (Ok-Mark))
@@ -291,7 +318,7 @@ function Machine-Doctor($argv) {
   if ($arch -in @("x86_64", "amd64")) {
     Doctor-Ok "Linux x86_64"
   } else {
-    $ready = Doctor-Fail "Unsupported architecture: $arch" "This V0 runtime has been validated on Debian x86_64 hosts."
+    $ready = Doctor-Fail "Unsupported architecture: $arch" "This V0 runtime targets Linux x86_64; see the validation ledger for tested hosts."
   }
 
   Write-Host ""
@@ -315,7 +342,7 @@ function Machine-Doctor($argv) {
   } else {
     Doctor-Ok "Incus installed"
 
-    $configuredMember = "id -nG `$USER | grep -qw incus-admin"
+    $configuredMember = 'id -nG $(id -un) | grep -qw incus-admin'
     if (& Test-Remote -machine $machine -command $configuredMember) {
       Doctor-Ok "user listed in incus-admin"
     } else {
@@ -329,24 +356,24 @@ function Machine-Doctor($argv) {
       $ready = Doctor-Fail "current session lacks incus-admin" "Log out and reconnect after adding the user to incus-admin."
     }
 
-    $incusAccess = & Test-Remote -machine $machine -command "incus list --format csv"
+    $incusAccess = & Test-Remote -machine $machine -command "incus list local: --format csv"
     if ($incusAccess) {
-      Doctor-Ok "Incus daemon access"
+      Doctor-Ok "Incus daemon access (local)"
 
-      if (& Test-Remote -machine $machine -command "incus profile show default") {
-        Doctor-Ok "Incus initialized"
+      if (& Test-Remote -machine $machine -command "incus profile show local:default") {
+        Doctor-Ok "Default profile accessible"
       } else {
         $ready = Doctor-Fail "Incus not initialized" "Run Incus initialization manually on the host."
       }
 
-      $storageCheck = "incus storage list --format csv -c n | grep -q ."
+      $storageCheck = "incus storage list local: --format csv | grep -q ."
       if (& Test-Remote -machine $machine -command $storageCheck) {
         Doctor-Ok "Storage available"
       } else {
         $ready = Doctor-Fail "No usable storage pool" "Create or initialize an Incus storage pool."
       }
 
-      $networkCheck = "incus network list --format csv -c n" + ",t,m | grep -q " + ",bridge,YES"
+      $networkCheck = "incus network list local: --format csv | grep -q " + ",bridge,YES,"
       if (& Test-Remote -machine $machine -command $networkCheck) {
         Doctor-Ok "Networking available"
       } else {
@@ -362,6 +389,11 @@ function Machine-Doctor($argv) {
 
   Write-Host ""
   Write-Host "Lintendo"
+  if (& Test-Remote -machine $machine -command 'command -v bash && command -v flock && command -v wget') {
+    Doctor-Ok "Host runtime dependencies available"
+  } else {
+    $ready = Doctor-Fail "Host runtime dependencies missing" "Install bash, util-linux (flock), and wget."
+  }
   if ($machine.runtime_path) {
     $runtimeCheck = "test -x $(Shell-Quote $machine.runtime_path)/lintendo"
   } else {
@@ -383,8 +415,21 @@ function Machine-Doctor($argv) {
   return 1
 }
 
+function Machine-Prepare($argv) {
+  if ($argv.Count -lt 1 -or $argv.Count -gt 2 -or ($argv.Count -eq 2 -and $argv[1] -ne "--apply")) {
+    throw "machine prepare requires a name and optional --apply"
+  }
+  $machine = Get-Machine $argv[0]
+  $apply = ($argv.Count -eq 2)
+  $runtimeArgs = @("prepare")
+  if ($apply) { $runtimeArgs += "--apply" }
+  $remoteCommand = Remote-Lintendo-Command $machine $runtimeArgs
+  Invoke-Ssh $machine $remoteCommand $apply
+  exit $LASTEXITCODE
+}
+
 function Remote-Runtime($command, $argv) {
-  $parsed = Parse-Options $argv 0
+  $parsed = Parse-Options $argv 0 @("--machine")
   $machineName = $parsed.options.machine
   if (!$machineName) {
     throw "Remote Play V0 requires --machine for controller commands on Windows"
@@ -392,7 +437,7 @@ function Remote-Runtime($command, $argv) {
   $machine = Get-Machine $machineName
   $runtimeArgs = @($command) + $parsed.positionals
   $remoteCommand = Remote-Lintendo-Command $machine $runtimeArgs
-  $needsTty = ($command -eq "play")
+  $needsTty = ($command -eq "resume" -or ($command -eq "play" -and "--detach" -notin $parsed.positionals))
   Invoke-Ssh $machine $remoteCommand $needsTty
   exit $LASTEXITCODE
 }
@@ -409,10 +454,12 @@ try {
       $rest = @($args | Select-Object -Skip 2)
       switch ($args[1]) {
         "add" { Machine-Add $rest }
-        "list" { Machine-List }
+        "list" { if ($rest.Count) { throw "machine list takes no arguments" }; Machine-List }
         "remove" { Machine-Remove $rest }
         "check" { Machine-Check $rest }
         "doctor" { exit (Machine-Doctor $rest) }
+        "prepare" { Machine-Prepare $rest }
+        "setup" { Machine-Prepare $rest }
         default { throw "Unknown machine subcommand: $($args[1])" }
       }
     }
@@ -422,6 +469,9 @@ try {
       $rest = @($args | Select-Object -Skip 2)
       Remote-Runtime "play" (@($quest) + $rest)
     }
+    "list" { Remote-Runtime "list" (@($args | Select-Object -Skip 1)) }
+    "describe" { Remote-Runtime "describe" (@($args | Select-Object -Skip 1)) }
+    "resume" { Remote-Runtime "resume" (@($args | Select-Object -Skip 1)) }
     "status" { Remote-Runtime "status" (@($args | Select-Object -Skip 1)) }
     "verify" { Remote-Runtime "verify" (@($args | Select-Object -Skip 1)) }
     "destroy" { Remote-Runtime "destroy" (@($args | Select-Object -Skip 1)) }

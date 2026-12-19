@@ -1,0 +1,30 @@
+name: Lintendo checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax and mocked lifecycle tests
+        run: |
+          bash -n lintendo
+          for script in runtime/lib/*.sh; do bash -n "$script"; done
+          for script in tests/*.sh; do bash "$script"; done
+          python3 tests/pty-lock.py
+          python3 tests/isolation-audit.py
+          rc=0
+          LINTENDO_RUN_INCUS_TESTS=0 tests/ci/daemon-recovery.sh || rc=$?
+          [ "$rc" = 2 ]
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Controller and static tests
+        shell: powershell
+        run: |
+          ./tests/static.ps1
+          ./tests/controller.ps1

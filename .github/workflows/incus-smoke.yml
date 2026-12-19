@@ -1,0 +1,91 @@
+name: Disposable Incus integration
+on:
+  push:
+    branches:
+      - codex/weekend-hardening
+    paths:
+      - '.github/workflows/incus-smoke.yml'
+      - 'lintendo'
+      - 'runtime/**'
+      - 'scenarios/**'
+      - 'tests/ci/**'
+      - 'tests/integration/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: incus-integration-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quest:
+    # Only run trusted project code on an isolated, GitHub-hosted VM.
+    if: github.repository == 'JAIVIGNESH2002/Lintendo'
+    name: Incus / ${{ matrix.quest }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        quest:
+          - linux/silent-service
+          - linux/forbidden-config
+          - linux/restless-worker
+          - linux/stalled-timer
+          - networking/misdirected-proxy
+          - networking/unresolved-service
+          - docker/unreachable-database
+          - docker/read-only-reports
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare disposable runner
+        run: tests/ci/prepare-incus-runner.sh
+      - name: Run real quest lifecycle
+        env:
+          LINTENDO_SMOKE_QUEST: ${{ matrix.quest }}
+          LINTENDO_RUN_INCUS_TESTS: '1'
+          LINTENDO_SMOKE_DIAGNOSTICS: '1'
+          LINTENDO_SMOKE_ISOLATION: '1'
+          LINTENDO_PRESERVE_ON_FAILURE: '1'
+        run: |
+          if [ "$LINTENDO_SMOKE_QUEST" = linux/silent-service ]; then
+            # A non-default project validates runtime scope, not just the env mock.
+            sg incus-admin -c 'incus project create lintendo-ci -c features.images=false -c features.profiles=false'
+            export INCUS_PROJECT=lintendo-ci
+          fi
+          sg incus-admin -c 'tests/integration/automated-smoke.sh "$LINTENDO_SMOKE_QUEST"'
+      - name: Runner diagnostics
+        if: failure()
+        run: |
+          sudo incus list || true
+          sudo incus network list || true
+          sudo journalctl -u incus.service -n 80 --no-pager || true
+          # Kernel audit messages are needed to distinguish nested AppArmor
+          # denials from guest filesystem permissions. Do not change policy.
+          sudo journalctl -k --no-pager | grep -E 'apparmor="DENIED"|audit:.*denied' | tail -n 60 || true
+  ssh-lifecycle:
+    if: github.repository == 'JAIVIGNESH2002/Lintendo'
+    name: Incus / SSH and daemon recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare disposable runner
+        run: tests/ci/prepare-incus-runner.sh
+      - name: Real SSH lifecycle and interrupted preparation
+        env:
+          LINTENDO_RUN_INCUS_TESTS: '1'
+        run: tests/ci/ssh-lifecycle.sh
+      - name: Real daemon outage and recovery
+        env:
+          LINTENDO_RUN_INCUS_TESTS: '1'
+        run: sg incus-admin -c 'tests/ci/daemon-recovery.sh'
+      - name: Runner diagnostics
+        if: failure()
+        run: |
+          sudo incus list || true
+          sudo journalctl -u incus.service -n 80 --no-pager || true
