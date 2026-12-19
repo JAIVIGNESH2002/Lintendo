@@ -113,6 +113,8 @@ def main():
             if result.returncode == 0:
                 return
             time.sleep(0.5)
+        subprocess.run(["lslocks", "-o", "PID,COMMAND,PATH"], check=False)
+        subprocess.run(["ps", "-eo", "pid,ppid,pgid,sid,tty,stat,comm"], check=False)
         raise AssertionError("operation lock remained held after SSH disconnect")
 
     def shell_ready(session):

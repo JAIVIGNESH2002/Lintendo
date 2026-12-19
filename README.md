@@ -79,7 +79,11 @@ between sessions:
 An interrupted initialization remains in phase `preparing`. It cannot be
 resumed or verified; use `destroy` to clean up. If deletion fails, state stays
 on disk so you can retry; `LINTENDO_PRESERVE_ON_FAILURE=1` preserves failed
-instances for diagnostics. A failed learner shell does not delete the quest.
+instances for diagnostics. In interactive play, a closed input stream or SSH
+disconnect does not count as consent to verify or destroy. Explicit Enter
+still accepts the displayed default. Detached initialization failures attempt
+cleanup unless preservation is requested. A failed learner shell does not
+delete the quest.
 Mutating commands are serialized by a state lock (including interactive play);
 `status` can inspect state during play. The project and ownership marker are
 recorded at launch; runtime operations explicitly target that local project.
@@ -163,6 +167,8 @@ LINTENDO_RUN_INCUS_TESTS=1 tests/integration/automated-smoke.sh
 
 These tests use a separate temporary state directory, prove verification fails
 before a repair and passes after it, and attempt cleanup on exit. They pull
-packages and images. See [validation status](docs/VALIDATION.md) for test gates
+packages and images. CI additionally uses an isolated loopback OpenSSH
+server to exercise a real learner PTY and disconnection recovery; the
+runner harness is not for personal or existing lab machines. See [validation status](docs/VALIDATION.md) for test gates
 and [scenario authoring](docs/SCENARIO-AUTHORING.md) for the quest contract.
 See the [alpha release checklist](docs/ALPHA-RELEASE.md) before publishing.

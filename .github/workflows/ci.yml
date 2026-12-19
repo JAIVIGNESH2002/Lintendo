@@ -14,6 +14,7 @@ jobs:
           bash -n lintendo
           for script in runtime/lib/*.sh; do bash -n "$script"; done
           for script in tests/*.sh; do bash "$script"; done
+          python3 tests/pty-lock.py
   windows:
     runs-on: windows-latest
     steps:

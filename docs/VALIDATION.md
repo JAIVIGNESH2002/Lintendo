@@ -7,14 +7,15 @@ Debian 13 host and actual Windows SSH/interactive gates remain open.
 
 Local checks: nine Bash suites pass, including smoke-test state isolation.
 Both PowerShell suites passed using PowerShell 7.5.4 on Linux and through
-GitHub Actions on Windows. Real Incus integration now runs each quest in a
+GitHub Actions on Windows. The Linux and Windows check jobs and eight
+quest jobs passed again at runtime commit `80164a4`. Real Incus integration now runs each quest in a
 separate Ubuntu 24.04 GitHub-hosted VM with Incus 6.0. All eight quests use Debian 13 guests.
 This is not a substitute for provisioning a Debian 13 host or a real Windows
 OpenSSH/controller session.
 
 | Area | Evidence / required follow-up |
 | --- | --- |
-| Lifecycle fail-fast, atomic state, failed cleanup, lock, detach and resume | Bash failure-injection/mocked tests in `tests/lifecycle.sh`; **NEEDS-INCUS-TEST** for real interruption, PTY and daemon failure. |
+| Lifecycle fail-fast, atomic state, failed cleanup, lock, detach and resume | Bash failure-injection/mocked tests in `tests/lifecycle.sh`, including EOF and explicit detached-failure cleanup. A hosted OpenSSH PTY/disconnection integration job has been added; actual daemon failure and target-host validation remain gated. |
 | Instance ownership / fixed project | Mocked stale token, project override, launch collision, access failure and legacy state. Real non-default-project lifecycle passed, including wrong-token refusal and caller-project override. Default project lookup was fixed for Incus 6.0 and passed on all other matrix jobs. |
 | Quest catalogue / manifest validation | `tests/catalog.sh`, Bash syntax and Python compilation. |
 | Host preparation | Mocked plan/apply, preservation of existing configuration, unsupported OS; **NEEDS-HOST-TEST** on a throwaway Debian 13 VM, never on PHOENIX first. |
@@ -25,7 +26,7 @@ OpenSSH/controller session.
 | Misdirected Proxy | Real lifecycle passed (baseline, injected HTTP 502, repair, fresh verification, cleanup); interactive play remains gated. |
 | Read-Only Reports | Real lifecycle passed (nested Docker, reproduced read-only incident, fresh report, archive retained, cleanup); original-image-ID check passed on the final matrix; interactive play remains gated. |
 | Unresolved Service | Real lifecycle passed (name lookup, direct dependency, injected HTTP 503, repair, fresh verification, cleanup); interactive play remains gated. |
-| CI | Linux and Windows checks passed; automated disposable Incus matrix **8/8** at `5238456`. |
+| CI | Linux and Windows checks passed; automated disposable Incus matrix **8/8** at `80164a4`. |
 | Interactive smoke scripts | Explicit opt-in, independent temporary state, failed cleanup retains recovery state. Mock regression suite `tests/smoke-safety.sh`; **NEEDS-WINDOWS-TEST** for interactive use. |
 
 ## Recorded CI evidence
@@ -74,6 +75,15 @@ OpenSSH/controller session.
 - [Linux and Windows checks at 5238456](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50451422953):
   both jobs passed, including the consolidated Bash constraint tests and
   mocked Windows doctor commands targeting local Incus.
+- [Linux and Windows checks at 80164a4](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50476324214):
+  both jobs passed after the EOF confirmation fix.
+- [Updated Incus matrix at 80164a4](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50476324206):
+  **8/8 quest jobs passed** again. The separate OpenSSH disconnection
+  job passed real PTY play, concurrent mutation refusal, exit without
+  verification, and disconnect at the destroy prompt; it then failed because
+  disconnect inside the learner shell left the operation lock held over 60s.
+  Initialization interruption was not reached. The next runtime candidate
+  explicitly supervises the local Incus client on SSH hangup.
 - [Earlier Linux and Windows CI](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449571748):
   all jobs passed on `70de6a8` and [again on `cdbaf8e`](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449910162).
 

@@ -20,10 +20,10 @@ Do not tag or publish a release before maintainer review.
 ## Blocking release gates
 
 - [x] All nine Bash checks and both PowerShell checks passed at runtime
-  candidate `5238456` ([Actions](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50451422953)).
+  candidate `80164a4` ([Actions](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50476324214)).
   Recheck for later runtime changes.
-- [x] All eight automated Incus quest lifecycles passed at `5238456`
-  ([Actions](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50451422960)):
+- [x] All eight automated Incus quest lifecycles passed at `80164a4`
+  ([Actions](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50476324206)):
   failure before repair, successful fresh operation after repair and cleanup.
   The PostgreSQL process was verified confined in enforce mode in CI.
 - [ ] Test the real `prepare` plan and opt-in application on a fresh disposable
@@ -61,6 +61,52 @@ On a fresh, dedicated lab host (not a shared or production host):
 4. Use the Windows controller against this host. Stop after a failed gate;
    record observed error and the exact commit, OS, Incus version and quest.
 5. Destroy test guests and decommission the disposable host.
+
+## Target-host acceptance worksheet
+
+Record the candidate commit, host distribution/version, architecture, Incus
+version, storage driver, Windows PowerShell version and OpenSSH version
+before testing. Record each result as PASS, FAIL or BLOCKED, with the
+command and diagnostic output (redact private host details and credentials).
+Use a new disposable Debian 13 VM; do not modify a currently active quest or
+existing lab host during preparation testing.
+
+| Test | Expected observation |
+| --- | --- |
+| Fresh host: `./lintendo prepare` | Plan only; no package installs, group changes, pool or network creation. |
+| Approved `./lintendo prepare --apply`, then new SSH login | Incus, wget and flock are available; default local storage/network/profile are usable; learner has Incus access. |
+| Review and repeat preparation | Existing pool, network and profile configuration remain unchanged. Capture `incus storage list`, `incus network list`, and `incus profile show default` before and after. |
+| Controller machine add/check/doctor | Connects with the intended SSH identity and verifies the checkout, dependencies, daemon access, storage and network. |
+| Controller list/describe | Eight quests visible with candidate markers; mission contains symptoms/constraints, not repair steps. |
+| Controller interactive play and exit | Learner receives real guest terminal; explicit `n` at verify retains the quest. `status` reports ready. |
+| Controller detached play then resume | Detached command succeeds without allocating a PTY; resume opens the same existing guest, not a new one. |
+| Verify before/after manual repair | Uncorrected incident returns failure; repair succeeds with meaningful fresh operation and preserved constraints. |
+| Concurrent mutation | While interactive shell is open, a second terminal's play/resume/verify/destroy refuse; status remains readable. |
+| Drop Windows SSH during shell or destroy prompt | Wait for the mutation lock to release. Status still reports ready, resume works, and no implicit destruction occurs. |
+| Drop Windows SSH once phase is preparing | After the operation settles, partial state is distinguishable; if still preparing, resume/verify refuse and explicit destroy can clean up. |
+| Explicit destroy | Only tracked guest is removed and state cleared; second status reports no active quest. |
+
+Example controller commands (replace host/user/path with the disposable lab's
+actual values, using an already trusted host key and SSH identity):
+
+```powershell
+.\lintendo.cmd machine add alpha-lab --host "lab.example.invalid" --user "learner" --runtime-path /home/learner/Lintendo
+.\lintendo.cmd machine check alpha-lab
+.\lintendo.cmd machine doctor alpha-lab
+.\lintendo.cmd list --machine alpha-lab
+.\lintendo.cmd describe linux/silent-service --machine alpha-lab
+.\lintendo.cmd play linux/silent-service --machine alpha-lab
+.\lintendo.cmd status --machine alpha-lab
+.\lintendo.cmd resume --machine alpha-lab
+.\lintendo.cmd verify --machine alpha-lab
+.\lintendo.cmd destroy --machine alpha-lab
+```
+
+Run the detached variant in a separate clean session:
+`.\lintendo.cmd play linux/silent-service --detach --machine alpha-lab`.
+Clean up between quests. The automated smoke harness contains repair scripts,
+so do not read it before the independent manual learner-experience check.
+
 
 ## Publication notes
 

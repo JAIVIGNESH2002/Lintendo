@@ -264,10 +264,46 @@ lintendo_play() {
   lintendo_enter_quest "$instance"
 }
 
+# Incus exec can remain alive after an SSH PTY disappears. A synchronous
+# external command defers Bash signal traps until it exits, retaining the
+# inherited state lock indefinitely. Wait on our own child explicitly so
+# Bash can react to a hangup without touching the guest or another session.
+lintendo_interrupt_learner_shell() {
+  local signal_status="$1"
+  if [ -n "${learner_pid:-}" ]; then
+    # Terminate only this invocation's local Incus client, never the guest.
+    kill -KILL "$learner_pid" 2>/dev/null || true
+    wait "$learner_pid" 2>/dev/null || true
+  fi
+  exit "$signal_status"
+}
+
+lintendo_open_learner_shell() {
+  local instance="$1"
+  if [ ! -t 0 ] || [ ! -t 1 ]; then
+    incus exec "local:$instance" -- bash
+    return
+  fi
+
+  local learner_pid="" learner_stdin shell_status=0
+  # Non-job-control Bash backgrounds commands with stdin redirected from
+  # /dev/null. Preserve the terminal explicitly for the interactive client.
+  exec {learner_stdin}<&0 || return
+  trap 'lintendo_interrupt_learner_shell 129' HUP
+  trap 'lintendo_interrupt_learner_shell 143' TERM
+  trap 'lintendo_interrupt_learner_shell 130' INT
+  incus exec "local:$instance" -- bash <&"$learner_stdin" &
+  learner_pid=$!
+  exec {learner_stdin}<&-
+  wait "$learner_pid" || shell_status=$?
+  trap - HUP TERM INT
+  return "$shell_status"
+}
+
 lintendo_enter_quest() {
   local instance="$1"
   lintendo_print_step "Entering learner shell. Exit the shell to return to Lintendo."
-  if ! incus exec "local:$instance" -- bash; then
+  if ! lintendo_open_learner_shell "$instance"; then
     printf 'Learner shell exited unsuccessfully; quest retained. Use resume or verify.\n' >&2
     return 1
   fi

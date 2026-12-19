@@ -38,7 +38,18 @@ updated to `ready` after incident verification. Interrupted initialization
 remains distinguishable from ready quests. An unsuccessful deletion retains
 state. Mutating operations use a nonblocking `flock` lock per state directory;
 status is read-only. `play --detach` skips the interactive shell, and
-`resume` opens an existing ready environment.
+`resume` opens an existing ready environment. Confirmation prompts accept
+the default only after an explicit Enter; EOF is not consent. A detached
+initialization failure attempts cleanup by design unless
+`LINTENDO_PRESERVE_ON_FAILURE=1` is set. Interactive initialization failure
+without confirmation retains its state.
+
+After a disconnect, run `status` in a new session. If a mutating operation
+still holds the lock, wait for it to finish and retry; never remove the lock
+file to bypass it. A ready environment can be resumed or verified. A
+preparing environment cannot be resumed or verified; use explicit
+`destroy` after inspecting status. If daemon access or ownership cannot be
+confirmed, destruction refuses and state remains for recovery.
 
 ## Instance ownership and recovery
 
