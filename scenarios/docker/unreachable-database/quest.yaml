@@ -1,6 +1,6 @@
 id: docker/unreachable-database
 name: The Unreachable Database
-image: images:debian/13
+image: images:ubuntu/24.04
 validation: needs-incus-test
 environment:
   capabilities:

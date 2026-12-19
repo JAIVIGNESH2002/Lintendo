@@ -26,7 +26,7 @@ For the first integration host, PHOENIX must provide:
 - `bash`, `flock` (util-linux)
 - `incus` CLI configured for the current user
 - Internet access from Incus instances
-- Ability to launch `images:debian/13`
+- Ability to launch `images:debian/13` and `images:ubuntu/24.04` (database quest compatibility candidate)
 - Host `wget` for host-perspective HTTP verification
 
 `wget` is isolated to the scenario host verifier scripts so it can later be

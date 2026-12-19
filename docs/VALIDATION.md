@@ -6,7 +6,9 @@ This is still a V0 prototype with eight candidate quests; the branch is not a pr
 Local checks: eight Bash suites pass, including smoke-test state isolation.
 Both PowerShell suites passed using PowerShell 7.5.4 on Linux and through
 GitHub Actions on Windows. Real Incus integration now runs each quest in a
-separate Ubuntu 24.04 GitHub-hosted VM with Incus 6.0 and a Debian 13 guest.
+separate Ubuntu 24.04 GitHub-hosted VM with Incus 6.0. Seven quests use
+Debian 13 guests; the database quest is testing an Ubuntu 24.04 guest as a
+compatibility alternative while retaining the same Docker/PostgreSQL incident.
 This is not a substitute for provisioning a Debian 13 host or a real Windows
 OpenSSH/controller session.
 
@@ -39,9 +41,14 @@ OpenSSH/controller session.
   its Unix-domain socket in `/run/postgresql` (permission denied). Container
   logs are captured before cleanup; the failure is a test gate, not an
   accepted incident. This resembles a [reported nested AppArmor issue](https://github.com/docker-library/postgres/discussions/1375),
-  but the hosted runner's kernel denial has not yet been confirmed.
-  Next: inspect kernel audit records, reproduce on the target Debian 13 host
-  and explore a supported upstream fix. Do not use privileged nested Docker,
+  now confirmed by the fourth run below.
+- [Fourth Incus matrix](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50450271669):
+  7/8 again; the kernel audit directly confirmed `docker-default` in the nested
+  Incus AppArmor namespace denies Unix stream socket creation (protocol
+  match failure). This is not a PostgreSQL directory permission problem.
+  Test an Ubuntu 24.04 guest with its distro-provided Docker package as a
+  compatibility alternative; host and all other quests remain Debian 13 targets.
+  The database candidate remains marked until tested. Do not use privileged nested Docker,
   unconfined AppArmor profiles or disable host confinement to pass this test.
 - [Linux and Windows CI](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449571748):
   all jobs passed on `70de6a8` and [again on `cdbaf8e`](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449910162).
