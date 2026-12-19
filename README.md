@@ -147,6 +147,7 @@ tests/catalog.sh
 tests/prepare.sh
 tests/smoke-safety.sh
 tests/constraints.sh
+python3 tests/pty-lock.py # optional local Linux PTY regression
 ```
 
 Interactive integration tests require a disposable Linux + Incus host, an interactive terminal and explicit opt-in:

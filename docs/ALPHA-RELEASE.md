@@ -20,10 +20,10 @@ Do not tag or publish a release before maintainer review.
 ## Blocking release gates
 
 - [x] All nine Bash checks and both PowerShell checks passed at runtime
-  candidate `80164a4` ([Actions](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50476324214)).
+  candidate `a958200`, together with a local PTY hangup regression ([Actions](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50476797116)).
   Recheck for later runtime changes.
-- [x] All eight automated Incus quest lifecycles passed at `80164a4`
-  ([Actions](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50476324206)):
+- [x] All eight automated Incus quest lifecycles passed at `a958200`
+  ([Actions](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50476797079)):
   failure before repair, successful fresh operation after repair and cleanup.
   The PostgreSQL process was verified confined in enforce mode in CI.
 - [ ] Test the real `prepare` plan and opt-in application on a fresh disposable
@@ -35,9 +35,13 @@ Do not tag or publish a release before maintainer review.
 - [ ] From real Windows PowerShell, register a disposable Linux host; check
   actual SSH, readiness, list/describe, interactive play, detach/resume,
   verification, status, destruction.
-- [ ] Interrupt SSH while preparing and while in a shell; ensure partial
-  state is recoverable, concurrent operations fail safely, and cleanup
-  retains state when ownership or daemon access can't be established.
+- [x] Real Linux OpenSSH interruption during preparation, learner shell and
+  destroy confirmation, concurrent mutation refusal, retained state and
+  explicit cleanup passed at `a958200`
+  ([Actions](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50476797079)).
+- [ ] Repeat interruption through Windows on target host; confirm safe
+  recovery when actual daemon access fails. Ownership mismatch is already
+  tested in the real Incus matrix; daemon access failure is covered by mocks.
 - [ ] Manually play each new/changed candidate from its mission alone (no
   repair script); verify useful symptoms, appropriate difficulty, constraints,
   and no answer leakage. Record results in the validation ledger.

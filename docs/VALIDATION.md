@@ -2,20 +2,20 @@
 
 Baseline: master at `4eb1777` (machine readiness doctor).
 This is still a V0 prototype, not a production-ready release. **All eight
-quests passed real automated Incus integration at `5238456`.** The target
+quests and the OpenSSH recovery job passed real automated Incus integration at `a958200`.** The target
 Debian 13 host and actual Windows SSH/interactive gates remain open.
 
 Local checks: nine Bash suites pass, including smoke-test state isolation.
 Both PowerShell suites passed using PowerShell 7.5.4 on Linux and through
 GitHub Actions on Windows. The Linux and Windows check jobs and eight
-quest jobs passed again at runtime commit `80164a4`. Real Incus integration now runs each quest in a
+quest jobs passed again at runtime commit `a958200`. Real Incus integration now runs each quest in a
 separate Ubuntu 24.04 GitHub-hosted VM with Incus 6.0. All eight quests use Debian 13 guests.
 This is not a substitute for provisioning a Debian 13 host or a real Windows
 OpenSSH/controller session.
 
 | Area | Evidence / required follow-up |
 | --- | --- |
-| Lifecycle fail-fast, atomic state, failed cleanup, lock, detach and resume | Bash failure-injection/mocked tests in `tests/lifecycle.sh`, including EOF and explicit detached-failure cleanup. A hosted OpenSSH PTY/disconnection integration job has been added; actual daemon failure and target-host validation remain gated. |
+| Lifecycle fail-fast, atomic state, failed cleanup, lock, detach and resume | Bash failure-injection/mocked tests in `tests/lifecycle.sh`, including EOF and explicit detached-failure cleanup. Local PTY regression and real hosted OpenSSH disconnection recovery passed at `a958200`; actual daemon failure and target-host validation remain gated. |
 | Instance ownership / fixed project | Mocked stale token, project override, launch collision, access failure and legacy state. Real non-default-project lifecycle passed, including wrong-token refusal and caller-project override. Default project lookup was fixed for Incus 6.0 and passed on all other matrix jobs. |
 | Quest catalogue / manifest validation | `tests/catalog.sh`, Bash syntax and Python compilation. |
 | Host preparation | Mocked plan/apply, preservation of existing configuration, unsupported OS; **NEEDS-HOST-TEST** on a throwaway Debian 13 VM, never on PHOENIX first. |
@@ -26,7 +26,7 @@ OpenSSH/controller session.
 | Misdirected Proxy | Real lifecycle passed (baseline, injected HTTP 502, repair, fresh verification, cleanup); interactive play remains gated. |
 | Read-Only Reports | Real lifecycle passed (nested Docker, reproduced read-only incident, fresh report, archive retained, cleanup); original-image-ID check passed on the final matrix; interactive play remains gated. |
 | Unresolved Service | Real lifecycle passed (name lookup, direct dependency, injected HTTP 503, repair, fresh verification, cleanup); interactive play remains gated. |
-| CI | Linux and Windows checks passed; automated disposable Incus matrix **8/8** at `80164a4`. |
+| CI | Linux and Windows checks passed; automated disposable Incus matrix **8/8** and OpenSSH recovery passed at `a958200`. |
 | Interactive smoke scripts | Explicit opt-in, independent temporary state, failed cleanup retains recovery state. Mock regression suite `tests/smoke-safety.sh`; **NEEDS-WINDOWS-TEST** for interactive use. |
 
 ## Recorded CI evidence
@@ -84,6 +84,18 @@ OpenSSH/controller session.
   disconnect inside the learner shell left the operation lock held over 60s.
   Initialization interruption was not reached. The next runtime candidate
   explicitly supervises the local Incus client on SSH hangup.
+- [SSH hangup fix at a958200](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50476797079):
+  all eight quest jobs passed again; real loopback OpenSSH with a disposable
+  Incus daemon passed four cases:
+  interactive play/exit without verification and concurrent mutation refusal;
+  disconnect at the destroy confirmation retaining the repaired guest;
+  abrupt learner-shell disconnect releasing the lock, permitting verify and
+  explicit destroy; and interrupted preparation retaining `preparing`
+  state, refusing resume/verify and allowing explicit cleanup. The last
+  case uses a bounded test-only package-install barrier after real guest
+  launch. This is Linux OpenSSH, not the Windows controller or a Debian host
+  certification. All nine Bash suites, the local PTY regression and both
+  PowerShell suites also passed ([CI](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50476797116)).
 - [Earlier Linux and Windows CI](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449571748):
   all jobs passed on `70de6a8` and [again on `cdbaf8e`](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449910162).
 
