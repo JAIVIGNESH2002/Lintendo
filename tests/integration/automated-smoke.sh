@@ -28,7 +28,8 @@ command -v incus >/dev/null
 command -v wget >/dev/null
 incus list --format csv >/dev/null
 # Always isolate test state from the learner's active quest.
-export LINTENDO_STATE_DIR="$(mktemp -d)"
+LINTENDO_STATE_DIR="$(mktemp -d)"
+export LINTENDO_STATE_DIR
 cleanup() {
   local original_status=$?
   if [ -f "$LINTENDO_STATE_DIR/state" ]; then
@@ -47,7 +48,7 @@ cleanup() {
       exit 1
     fi
   fi
-  rm -rf "$LINTENDO_STATE_DIR"
+  rm -rf -- "$LINTENDO_STATE_DIR"
   exit "$original_status"
 }
 trap cleanup EXIT
@@ -92,6 +93,17 @@ for quest in "${quests[@]}"; do
     sleep 1
   done
   [ "$passed" = 1 ] || { echo "Verification failed after repair: $quest" >&2; exit 1; }
+  if [ "$quest" = linux/stalled-timer ]; then
+    # An enabled timer must keep working after an actual guest restart.
+    incus restart "$instance"
+    restarted=0
+    for _ in {1..15}; do
+      if ./lintendo verify; then restarted=1; break; fi
+      sleep 2
+    done
+    [ "$restarted" = 1 ] || { echo 'Timer failed after guest restart' >&2; exit 1; }
+    echo 'PASS: timer persists after restart'
+  fi
   ./lintendo destroy
   [ ! -f "$LINTENDO_STATE_DIR/state" ]
   remaining="$(incus list "$instance" --format csv -c n)"

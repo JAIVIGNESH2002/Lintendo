@@ -139,15 +139,16 @@ tests/ip-discovery.sh
 tests/lifecycle.sh
 tests/catalog.sh
 tests/prepare.sh
+tests/smoke-safety.sh
 ```
 
-Integration tests require a real Linux + Incus host:
+Interactive integration tests require a disposable Linux + Incus host, an interactive terminal and explicit opt-in:
 
 ```sh
-tests/integration/silent-service-smoke.sh
-tests/integration/forbidden-config-smoke.sh
-tests/integration/restless-worker-smoke.sh
-tests/integration/unreachable-database-smoke.sh
+LINTENDO_RUN_INCUS_TESTS=1 tests/integration/silent-service-smoke.sh
+LINTENDO_RUN_INCUS_TESTS=1 tests/integration/forbidden-config-smoke.sh
+LINTENDO_RUN_INCUS_TESTS=1 tests/integration/restless-worker-smoke.sh
+LINTENDO_RUN_INCUS_TESTS=1 tests/integration/unreachable-database-smoke.sh
 ```
 
 

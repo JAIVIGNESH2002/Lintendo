@@ -37,10 +37,18 @@ for _ in $(seq 1 60); do
   if docker exec postgres pg_isready -U blackmesa -d payments >/dev/null 2>&1; then
     break
   fi
+  # A stopped container will not become ready; surface the actual failure.
+  if [ "$(docker inspect -f '{{.State.Running}}' postgres)" != true ]; then
+    break
+  fi
   sleep 1
 done
-
-docker exec postgres pg_isready -U blackmesa -d payments >/dev/null
+if ! docker exec postgres pg_isready -U blackmesa -d payments >/dev/null 2>&1; then
+  printf 'PostgreSQL failed to become ready\n' >&2
+  docker ps -a >&2 || true
+  docker logs --tail 60 postgres >&2 || true
+  exit 1
+fi
 
 docker build -t blackmesa/payments-api:local /opt/blackmesa/payments-api >/dev/null
 
