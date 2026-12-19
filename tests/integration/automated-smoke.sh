@@ -6,27 +6,51 @@ if [ "${LINTENDO_RUN_INCUS_TESTS:-0}" != 1 ]; then
   echo 'Set LINTENDO_RUN_INCUS_TESTS=1 on an isolated Incus lab host.' >&2
   exit 2
 fi
+quests=(
+  linux/silent-service linux/forbidden-config linux/restless-worker
+  docker/unreachable-database docker/read-only-reports
+  linux/stalled-timer networking/misdirected-proxy networking/unresolved-service
+)
+if [ "$#" -gt 0 ]; then
+  for requested in "$@"; do
+    matched=0
+    for known in "${quests[@]}"; do
+      if [ "$requested" = "$known" ]; then matched=1; break; fi
+    done
+    if [ "$matched" = 0 ]; then
+      printf 'No known smoke-test repair for %s\n' "$requested" >&2
+      exit 2
+    fi
+  done
+  quests=("$@")
+fi
 command -v incus >/dev/null
 command -v wget >/dev/null
 incus list --format csv >/dev/null
 # Always isolate test state from the learner's active quest.
 export LINTENDO_STATE_DIR="$(mktemp -d)"
 cleanup() {
+  local original_status=$?
   if [ -f "$LINTENDO_STATE_DIR/state" ]; then
+    if [ "$original_status" -ne 0 ] && [ "${LINTENDO_SMOKE_DIAGNOSTICS:-0}" = 1 ]; then
+      local failed_instance
+      failed_instance="$(sed -n 's/^instance_name=//p' "$LINTENDO_STATE_DIR/state")"
+      if [[ "$failed_instance" =~ ^lintendo-[a-z0-9-]+$ ]]; then
+        printf '\nDiagnostic for %s (before cleanup):\n' "$failed_instance" >&2
+        incus info "$failed_instance" --show-log >&2 || true
+        incus exec "$failed_instance" -- journalctl -b -n 100 --no-pager >&2 || true
+      fi
+    fi
     if ! ./lintendo destroy; then
       echo "Cleanup failed; recovery state at $LINTENDO_STATE_DIR" >&2
-      return
+      if [ "$original_status" -ne 0 ]; then exit "$original_status"; fi
+      exit 1
     fi
   fi
   rm -rf "$LINTENDO_STATE_DIR"
+  exit "$original_status"
 }
 trap cleanup EXIT
-quests=(
-  linux/silent-service linux/forbidden-config linux/restless-worker
-  docker/unreachable-database docker/read-only-reports
-  linux/stalled-timer networking/misdirected-proxy networking/unresolved-service
-)
-if [ "$#" -gt 0 ]; then quests=("$@"); fi
 for quest in "${quests[@]}"; do
   printf '\n=== %s ===\n' "$quest"
   ./lintendo play "$quest" --detach
@@ -70,5 +94,10 @@ for quest in "${quests[@]}"; do
   [ "$passed" = 1 ] || { echo "Verification failed after repair: $quest" >&2; exit 1; }
   ./lintendo destroy
   [ ! -f "$LINTENDO_STATE_DIR/state" ]
+  remaining="$(incus list "$instance" --format csv -c n)"
+  if grep -Fxq -- "$instance" <<< "$remaining"; then
+    echo "Instance still exists after successful destroy: $instance" >&2
+    exit 1
+  fi
   printf 'PASS: %s\n' "$quest"
 done
