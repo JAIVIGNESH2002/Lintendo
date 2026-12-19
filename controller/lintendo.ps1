@@ -366,14 +366,14 @@ function Machine-Doctor($argv) {
         $ready = Doctor-Fail "Incus not initialized" "Run Incus initialization manually on the host."
       }
 
-      $storageCheck = "incus storage list --format csv -c n | grep -q ."
+      $storageCheck = "incus storage list --format csv | grep -q ."
       if (& Test-Remote -machine $machine -command $storageCheck) {
         Doctor-Ok "Storage available"
       } else {
         $ready = Doctor-Fail "No usable storage pool" "Create or initialize an Incus storage pool."
       }
 
-      $networkCheck = "incus network list --format csv -c n" + ",t,m | grep -q " + ",bridge,YES"
+      $networkCheck = "incus network list --format csv | grep -q " + ",bridge,YES,"
       if (& Test-Remote -machine $machine -command $networkCheck) {
         Doctor-Ok "Networking available"
       } else {

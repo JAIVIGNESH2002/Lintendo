@@ -5,14 +5,20 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 export PREP_LOG="$tmp/sudo.log" PREP_BIN="$tmp/bin"
 mkdir "$PREP_BIN"
-for cmd in bash grep; do ln -s "$(command -v "$cmd")" "$PREP_BIN/$cmd"; done
+for cmd in bash grep cut; do ln -s "$(command -v "$cmd")" "$PREP_BIN/$cmd"; done
 cat > "$PREP_BIN/uname" <<'MOCK'
 #!/bin/bash
 if [ "$1" = "-s" ]; then echo Linux; else echo x86_64; fi
 MOCK
 cat > "$PREP_BIN/awk" <<'MOCK'
 #!/bin/bash
-if [[ "$*" == *VERSION_ID* ]]; then echo "${MOCK_VERSION:-13}"; else echo debian; fi
+if [[ "$*" == *VERSION_ID* ]]; then echo "${MOCK_VERSION:-13}"
+elif [[ "$*" == *'found=1'* ]]; then
+  while read -r line; do
+    [[ "$line" == *,YES,* ]] && exit 0
+  done
+  exit 1
+else echo debian; fi
 MOCK
 cat > "$PREP_BIN/id" <<'MOCK'
 #!/bin/bash
@@ -22,7 +28,9 @@ cat > "$PREP_BIN/sudo" <<'MOCK'
 #!/bin/bash
 echo "$*" >> "$PREP_LOG"
 case "$*" in
-  *'profile list'*) echo default;;
+  *'profile list'*) echo 'default,,0';;
+  *'profile show default'*) printf '%s\n' 'config: {}' 'devices: {}';;
+  *'network list'*) if [ "${MOCK_NETWORK:-0}" = 1 ]; then echo 'custom,bridge,YES,10.1.0.1/24'; fi;;
   *'storage list'*) if [ "${MOCK_EXISTING:-0}" = 1 ]; then echo existing; fi;;
 esac
 exit 0
@@ -46,6 +54,11 @@ grep -Fxq 'apt-get install -y incus' "$PREP_LOG"
 grep -Fxq 'incus --force-local admin init --auto --storage-backend=dir' "$PREP_LOG"
 : > "$PREP_LOG"
 export MOCK_EXISTING=1
+run_prepare 1 >/dev/null
+if grep -q 'admin init' "$PREP_LOG"; then exit 1; fi
+: > "$PREP_LOG"
+unset MOCK_EXISTING
+export MOCK_NETWORK=1
 run_prepare 1 >/dev/null
 if grep -q 'admin init' "$PREP_LOG"; then exit 1; fi
 : > "$PREP_LOG"

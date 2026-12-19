@@ -44,13 +44,16 @@ lintendo_prepare() {
   # Check for any existing pools or instances before automatic initialization
   # even when the CLI was absent at the start of this invocation.
   if [ "$fresh" = 1 ]; then
-    local pools instances networks profiles
-    pools="$(sudo incus --force-local storage list --format csv -c n)" || return
-    instances="$(sudo incus --force-local list --all-projects --format csv -c n)" || return
-    networks="$(sudo incus --force-local network list --format csv -c m)" || return
-    profiles="$(sudo incus --force-local profile list --format csv -c n)" || return
+    local pools instances networks profiles default_profile
+    pools="$(sudo incus --force-local storage list --format csv)" || return
+    instances="$(sudo incus --force-local list --all-projects --format csv)" || return
+    networks="$(sudo incus --force-local network list --format csv)" || return
+    profiles="$(sudo incus --force-local profile list --format csv | cut -d, -f1)" || return
+    default_profile="$(sudo incus --force-local profile show default)" || return
     if [ -z "$pools" ] && [ -z "$instances" ] &&
-       ! grep -Fxq YES <<< "$networks" && [ "$profiles" = default ]; then
+       ! awk -F, '$3 == "YES" {found=1} END {exit !found}' <<< "$networks" && [ "$profiles" = default ] &&
+       grep -Fxq "config: {}" <<< "$default_profile" &&
+       grep -Fxq "devices: {}" <<< "$default_profile"; then
       sudo incus --force-local admin init --auto --storage-backend=dir || return
     else
       printf 'Existing Incus configuration detected; skipping initialization.\n'
