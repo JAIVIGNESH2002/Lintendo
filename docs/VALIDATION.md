@@ -2,20 +2,22 @@
 
 Baseline: master at `4eb1777` (machine readiness doctor).
 This is still a V0 prototype, not a production-ready release. **All eight
-quests and the OpenSSH recovery job passed real automated Incus integration at `a958200`.** The target
-Debian 13 host and actual Windows SSH/interactive gates remain open.
+quests, effective isolation audits, OpenSSH recovery and real daemon outage
+recovery passed hosted integration at test checkpoint `4cb9002` (runtime
+unchanged from `a958200`).** The target Debian 13 host and actual Windows
+SSH/interactive gates remain open.
 
 Local checks: nine Bash suites pass, including smoke-test state isolation.
 Both PowerShell suites passed using PowerShell 7.5.4 on Linux and through
 GitHub Actions on Windows. The Linux and Windows check jobs and eight
-quest jobs passed again at runtime commit `a958200`. Real Incus integration now runs each quest in a
+quest jobs passed again at test checkpoint `4cb9002`. Real Incus integration runs each quest in a
 separate Ubuntu 24.04 GitHub-hosted VM with Incus 6.0. All eight quests use Debian 13 guests.
 This is not a substitute for provisioning a Debian 13 host or a real Windows
 OpenSSH/controller session.
 
 | Area | Evidence / required follow-up |
 | --- | --- |
-| Lifecycle fail-fast, atomic state, failed cleanup, lock, detach and resume | Bash failure-injection/mocked tests in `tests/lifecycle.sh`, including EOF and explicit detached-failure cleanup. Local PTY regression and real hosted OpenSSH disconnection recovery passed at `a958200`; actual daemon failure and target-host validation remain gated. |
+| Lifecycle fail-fast, atomic state, failed cleanup, lock, detach and resume | Bash failure-injection/mocked tests in `tests/lifecycle.sh`, including EOF and explicit detached-failure cleanup. Local PTY regression and hosted OpenSSH recovery passed. Real daemon outage/recovery passed at `4cb9002`; target-host validation remains gated. |
 | Instance ownership / fixed project | Mocked stale token, project override, launch collision, access failure and legacy state. Real non-default-project lifecycle passed, including wrong-token refusal and caller-project override. Default project lookup was fixed for Incus 6.0 and passed on all other matrix jobs. |
 | Quest catalogue / manifest validation | `tests/catalog.sh`, Bash syntax and Python compilation. |
 | Host preparation | Mocked plan/apply, preservation of existing configuration, unsupported OS; **NEEDS-HOST-TEST** on a throwaway Debian 13 VM, never on PHOENIX first. |
@@ -26,7 +28,9 @@ OpenSSH/controller session.
 | Misdirected Proxy | Real lifecycle passed (baseline, injected HTTP 502, repair, fresh verification, cleanup); interactive play remains gated. |
 | Read-Only Reports | Real lifecycle passed (nested Docker, reproduced read-only incident, fresh report, archive retained, cleanup); original-image-ID check passed on the final matrix; interactive play remains gated. |
 | Unresolved Service | Real lifecycle passed (name lookup, direct dependency, injected HTTP 503, repair, fresh verification, cleanup); interactive play remains gated. |
-| CI | Linux and Windows checks passed; automated disposable Incus matrix **8/8** and OpenSSH recovery passed at `a958200`. |
+| Effective isolation | **PASS in hosted CI**: all eight expanded Incus configurations and actual init profiles, before and after repair; both Docker quests checked expected containers, mounts, privileges, namespaces and enforced profiles. Negative fixture tests reject unsafe inherited settings. **NEEDS-HOST-TEST** for actual target profile/configuration; this is not a runtime enforcement boundary. |
+| Actual daemon outage | **PASS in hosted CI**: stop Incus and active socket units, verify/resume/destroy fail, status shows unavailable, exact state retained, restore same owned instance, verify repaired service and destroy. Never run this harness on an existing machine. |
+| CI | Linux and Windows checks passed; automated disposable Incus matrix **8/8** plus SSH and daemon recovery passed at `4cb9002`. |
 | Interactive smoke scripts | Explicit opt-in, independent temporary state, failed cleanup retains recovery state. Mock regression suite `tests/smoke-safety.sh`; **NEEDS-WINDOWS-TEST** for interactive use. |
 
 ## Recorded CI evidence
@@ -96,6 +100,17 @@ OpenSSH/controller session.
   launch. This is Linux OpenSSH, not the Windows controller or a Debian host
   certification. All nine Bash suites, the local PTY regression and both
   PowerShell suites also passed ([CI](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50476797116)).
+- [Real daemon recovery and effective isolation at 4cb9002](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50485114113):
+  **9/9 jobs passed** (eight quest lifecycles and combined SSH/daemon recovery).
+  Both phases of each quest audit actual expanded Incus config/devices and
+  the init process's host-visible AppArmor label. Both Docker quests passed
+  nested container privilege, storage, namespace and actual AppArmor profile
+  checks before and after repair. No host socket mounts were present; report
+  bind storage is inside the guest and PostgreSQL uses its named guest volume.
+  On the recovery runner the daemon was stopped for real, state retained
+  byte-for-byte, and the same repaired quest verified after daemon recovery
+  and was explicitly destroyed. Linux/Windows checks, PTY regression and
+  negative isolation fixtures passed ([CI](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50485114129)).
 - [Earlier Linux and Windows CI](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449571748):
   all jobs passed on `70de6a8` and [again on `cdbaf8e`](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50449910162).
 

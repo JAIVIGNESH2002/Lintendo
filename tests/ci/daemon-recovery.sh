@@ -7,7 +7,7 @@ if [ "${GITHUB_ACTIONS:-}" != true ] || [ "${RUNNER_ENVIRONMENT:-}" != github-ho
   exit 2
 fi
 cd "$(dirname "$0")/../.."
-[ -z "$(sudo incus list --all-projects --format csv)" ] || {
+[ -z "$(sudo incus list local: --all-projects --format csv)" ] || {
   echo 'Refusing outage on a runner with existing instances.' >&2
   exit 2
 }
@@ -83,7 +83,10 @@ for op in verify resume destroy; do
   rc=0
   timeout 20 ./lintendo "$op" </dev/null >"$LINTENDO_STATE_DIR/error" 2>&1 || rc=$?
   cat "$LINTENDO_STATE_DIR/error"
-  [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]
+  if [ "$rc" -eq 0 ] || [ "$rc" -eq 124 ]; then
+    echo "Expected $op to fail explicitly during outage (status $rc)" >&2
+    exit 1
+  fi
   grep -q 'state retained' "$LINTENDO_STATE_DIR/error"
   cmp "$LINTENDO_STATE_DIR/state.before" "$LINTENDO_STATE_DIR/state"
 done
@@ -92,7 +95,10 @@ cat "$LINTENDO_STATE_DIR/status"
 grep -q 'Phase: ready' "$LINTENDO_STATE_DIR/status"
 grep -q 'Instance status unavailable' "$LINTENDO_STATE_DIR/status"
 cmp "$LINTENDO_STATE_DIR/state.before" "$LINTENDO_STATE_DIR/state"
-! systemctl is-active --quiet incus.service
+if systemctl is-active --quiet incus.service; then
+  echo 'Daemon unexpectedly reactivated during outage checks' >&2
+  exit 1
+fi
 echo 'PASS: real daemon outage refuses mutation, reports unavailable, preserves exact state'
 restore_daemon
 [ "$(incus config get "$instance" user.lintendo.session)" = "$session" ]

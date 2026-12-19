@@ -29,9 +29,12 @@ Do not tag or publish a release before maintainer review.
 - [ ] Test the real `prepare` plan and opt-in application on a fresh disposable
   Debian 13 x86_64 machine. Verify a second execution does not overwrite
   existing daemon configuration.
-- [ ] Confirm no quest enables privileged Incus or nested Docker, mounts host
-  files/sockets, or weakens host confinement. Confirm the PostgreSQL
-  compatibility profile is enforced, if retained.
+- [x] Hosted audit: all eight effective Incus configurations and init
+  AppArmor enforcement, both Docker configurations and actual inner profiles
+  passed before and after repair at test checkpoint `4cb9002`
+  ([Actions](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50485114113)).
+- [ ] Repeat effective isolation inspection on the dedicated target host;
+  custom default profiles can inherit host devices or unsafe options.
 - [ ] From real Windows PowerShell, register a disposable Linux host; check
   actual SSH, readiness, list/describe, interactive play, detach/resume,
   verification, status, destruction.
@@ -39,9 +42,12 @@ Do not tag or publish a release before maintainer review.
   destroy confirmation, concurrent mutation refusal, retained state and
   explicit cleanup passed at `a958200`
   ([Actions](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50476797079)).
-- [ ] Repeat interruption through Windows on target host; confirm safe
-  recovery when actual daemon access fails. Ownership mismatch is already
-  tested in the real Incus matrix; daemon access failure is covered by mocks.
+- [x] Real Incus daemon outage/recovery passed at `4cb9002` on a disposable
+  runner: unavailable status, mutating operations refuse, exact state retained,
+  daemon restored, same repaired quest verifies, explicit destroy succeeds.
+  ([Actions](https://github.com/JAIVIGNESH2002/Lintendo/actions/runs/50485114113)).
+- [ ] Repeat interruption through Windows on target host. Never induce a daemon
+  outage on a shared/existing lab machine.
 - [ ] Manually play each new/changed candidate from its mission alone (no
   repair script); verify useful symptoms, appropriate difficulty, constraints,
   and no answer leakage. Record results in the validation ledger.
@@ -79,6 +85,7 @@ existing lab host during preparation testing.
 | --- | --- |
 | Fresh host: `./lintendo prepare` | Plan only; no package installs, group changes, pool or network creation. |
 | Approved `./lintendo prepare --apply`, then new SSH login | Incus, wget and flock are available; default local storage/network/profile are usable; learner has Incus access. |
+| Inspect the Incus default profile before creating a quest | Only a pooled root disk and intended bridged NIC; no privileged mode, host mounts/sockets, raw LXC overrides, or weakened confinement. Stop and correct the dedicated host configuration before proceeding if needed. |
 | Review and repeat preparation | Existing pool, network and profile configuration remain unchanged. Capture `incus storage list`, `incus network list`, and `incus profile show default` before and after. |
 | Controller machine add/check/doctor | Connects with the intended SSH identity and verifies the checkout, dependencies, daemon access, storage and network. |
 | Controller list/describe | Eight quests visible with candidate markers; mission contains symptoms/constraints, not repair steps. |
@@ -88,6 +95,7 @@ existing lab host during preparation testing.
 | Concurrent mutation | While interactive shell is open, a second terminal's play/resume/verify/destroy refuse; status remains readable. |
 | Drop Windows SSH during shell or destroy prompt | Wait for the mutation lock to release. Status still reports ready, resume works, and no implicit destruction occurs. |
 | Drop Windows SSH once phase is preparing | After the operation settles, partial state is distinguishable; if still preparing, resume/verify refuse and explicit destroy can clean up. |
+| Effective quest isolation | Inspect `incus config show local:<instance> --expanded` on the dedicated host; nesting is present only for Docker quests, and the running outer/inner AppArmor profiles are enforced. Confirm only the scenario's guest-local Docker mounts are present. |
 | Explicit destroy | Only tracked guest is removed and state cleared; second status reports no active quest. |
 
 Example controller commands (replace host/user/path with the disposable lab's

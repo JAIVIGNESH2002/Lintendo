@@ -148,6 +148,7 @@ tests/prepare.sh
 tests/smoke-safety.sh
 tests/constraints.sh
 python3 tests/pty-lock.py # optional local Linux PTY regression
+python3 tests/isolation-audit.py # read-only checker negative fixtures; no Incus
 ```
 
 Interactive integration tests require a disposable Linux + Incus host, an interactive terminal and explicit opt-in:
@@ -170,6 +171,8 @@ These tests use a separate temporary state directory, prove verification fails
 before a repair and passes after it, and attempt cleanup on exit. They pull
 packages and images. CI additionally uses an isolated loopback OpenSSH
 server to exercise a real learner PTY and disconnection recovery; the
-runner harness is not for personal or existing lab machines. See [validation status](docs/VALIDATION.md) for test gates
+runner harness is not for personal or existing lab machines. Hosted CI also
+has a daemon outage/recovery test and an effective isolation audit. **Never
+run the daemon outage harness on an existing machine.** See [validation status](docs/VALIDATION.md) for test gates
 and [scenario authoring](docs/SCENARIO-AUTHORING.md) for the quest contract.
 See the [alpha release checklist](docs/ALPHA-RELEASE.md) before publishing.

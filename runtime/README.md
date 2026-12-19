@@ -74,6 +74,13 @@ against a privileged Incus administrator who can change instance metadata
 or replace containers concurrently. Keep a state directory on its intended
 machine; don't share it between hosts.
 
+The runtime uses the selected Incus project's configured default profile.
+Before creating a quest, check that the host administrator's profile has
+only the intended pooled root disk and bridged NIC and does not enable
+privileged guests, add host mounts/sockets, or override confinement. A
+clean CI runner's effective configuration is not proof of safety on a
+customized host; the CI audit is not a runtime policy-enforcement boundary.
+
 For development instructions see [scenario authoring](../docs/SCENARIO-AUTHORING.md)
 and the [validation ledger](../docs/VALIDATION.md).
 
